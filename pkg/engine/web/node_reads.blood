@@ -8,6 +8,7 @@ pub fn node_projection(rt: js.Runtime, o: js.Value, op: u32) -> js.Value {
     let bits = rt.heap[o.ix()+2]
     let cls = (bits >> 32).to_u16() & CLASS_MASK
     if cls < CLS_NODE || cls > CLS_NODE_END { return js.EMPTY }
+    if rt.host.html_api.bridge.moved && rt.host.html_api.bridge.wrappers.contains(peer_key(rt.host.at, o.ix())) { return js.EMPTY }
     let id = base.NodeId { ix: bits.to_u32() }
     if id.ix >= rt.host.doc.nodes.len() { return js.EMPTY }
     let target = match op {

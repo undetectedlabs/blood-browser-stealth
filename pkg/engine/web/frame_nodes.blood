@@ -93,6 +93,7 @@ priv fn insert_peer(mut rt:js.Runtime, parent:base.NodeId, source:u32, n:base.No
         rt.host.html_api.bridge.wrappers.insert(key,index)
         rt.host.html_api.bridge.imports.insert((source,peer_key(dest,local.object.ix)),js.Value.object(alias.1.ix))
         rt.host.html_api.bridge.imports.insert((dest,key),wrapper)
+        rt.host.html_api.bridge.moved = true
     }
     insert_node(mut rt,parent,target,before)
     target

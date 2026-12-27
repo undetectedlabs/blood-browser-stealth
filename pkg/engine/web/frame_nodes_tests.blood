@@ -64,3 +64,23 @@ test "tree operations reject nodes in a different document without detaching the
         local.parentNode === body
         """)? == "true"
 }
+
+// The same getter at the same place, for one node after another: the shortcut for repeated reads must see the move too.
+test "a node that moved to another frame reads its new surroundings, every time" {
+    let p = Page.open(net.Handle.offline()?, PageOptions { scripts:true, visuals:false })
+    defer p.close()
+    let _ = p.set_content("<p>x", "https://a.test/")
+    assert p.evaluate("""
+        (() => {
+        const f = document.createElement('iframe'); document.body.append(f);
+        const d = f.contentDocument, out = [];
+        for (let i = 0; i < 3; i++) {
+            const e = document.createElement('div'); e.append(document.createElement('b'));
+            const before = [e.parentNode === null, e.isConnected];
+            d.body.appendChild(e);
+            out.push([before, e.parentNode === d.body, e.parentElement === d.body, e.isConnected, e.previousSibling === (d.body.children[i - 1] ?? null), e.firstChild.nodeName, e.nodeType].join());
+        }
+        return out.join('|');
+        })()
+        """)? == "\"true,false,true,true,true,true,B,1|true,false,true,true,true,true,B,1|true,false,true,true,true,true,B,1\""
+}

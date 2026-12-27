@@ -316,12 +316,15 @@ pub fn Range_create_contextual_fragment(mut rt: js.Runtime, this: Handle, text: 
     let f = parse_markup(mut rt, e, text, false, true)?
     rt.host.doc.adopt(f, doc_of(rt.host.doc, n))
     // Unlike innerHTML, scripts in it run once inserted.
+    revive_scripts(mut rt, f)
+    f
+}
+priv fn revive_scripts(mut rt: js.Runtime, f: base.NodeId) {
     let at = f
     while at.is_some() {
         rt.host.doc.nodes[at.ix].flags &= ~(dom.F_SCRIPT_STARTED | dom.F_PARSER_INSERTED)
         at = rt.host.doc.next_in(at, f)
     }
-    f
 }
 
 // Following changes

@@ -39,7 +39,6 @@ partial interface Document {
   Promise<boolean> hasStorageAccess();
   Promise<undefined> requestStorageAccess(optional any types);
   Promise<boolean> hasUnpartitionedCookieAccess();
-  Promise<undefined> requestStorageAccessFor(USVString requestedOrigin);
 };
 
 // ---- picture-in-picture ----
@@ -174,6 +173,33 @@ interface MemoryInfo {
 
 // ---- sanitizer-api.idl: what a page lists is read by dom_sanitize.blood, names as strings or as {name, namespace} ----
 dictionary SetHTMLOptions { any sanitizer; };
+dictionary SetHTMLUnsafeOptions { any sanitizer; boolean runScripts = false; };
+partial interface Element {
+  [CEReactions] undefined appendHTML(DOMString html, optional SetHTMLOptions options = {});
+  [CEReactions] undefined prependHTML(DOMString html, optional SetHTMLOptions options = {});
+  [CEReactions] undefined beforeHTML(DOMString html, optional SetHTMLOptions options = {});
+  [CEReactions] undefined afterHTML(DOMString html, optional SetHTMLOptions options = {});
+  [CEReactions] undefined replaceWithHTML(DOMString html, optional SetHTMLOptions options = {});
+  [CEReactions] undefined appendHTMLUnsafe([Trusted="Html:Element appendHTMLUnsafe"] DOMString html, optional SetHTMLUnsafeOptions options = {});
+  [CEReactions] undefined prependHTMLUnsafe([Trusted="Html:Element prependHTMLUnsafe"] DOMString html, optional SetHTMLUnsafeOptions options = {});
+  [CEReactions] undefined beforeHTMLUnsafe([Trusted="Html:Element beforeHTMLUnsafe"] DOMString html, optional SetHTMLUnsafeOptions options = {});
+  [CEReactions] undefined afterHTMLUnsafe([Trusted="Html:Element afterHTMLUnsafe"] DOMString html, optional SetHTMLUnsafeOptions options = {});
+  [CEReactions] undefined replaceWithHTMLUnsafe([Trusted="Html:Element replaceWithHTMLUnsafe"] DOMString html, optional SetHTMLUnsafeOptions options = {});
+};
+partial interface CharacterData {
+  [CEReactions] undefined beforeHTML(DOMString html, optional SetHTMLOptions options = {});
+  [CEReactions] undefined afterHTML(DOMString html, optional SetHTMLOptions options = {});
+  [CEReactions] undefined replaceWithHTML(DOMString html, optional SetHTMLOptions options = {});
+  [CEReactions] undefined beforeHTMLUnsafe([Trusted="Html:CharacterData beforeHTMLUnsafe"] DOMString html, optional SetHTMLUnsafeOptions options = {});
+  [CEReactions] undefined afterHTMLUnsafe([Trusted="Html:CharacterData afterHTMLUnsafe"] DOMString html, optional SetHTMLUnsafeOptions options = {});
+  [CEReactions] undefined replaceWithHTMLUnsafe([Trusted="Html:CharacterData replaceWithHTMLUnsafe"] DOMString html, optional SetHTMLUnsafeOptions options = {});
+};
+partial interface ShadowRoot {
+  [CEReactions] undefined appendHTML(DOMString html, optional SetHTMLOptions options = {});
+  [CEReactions] undefined prependHTML(DOMString html, optional SetHTMLOptions options = {});
+  [CEReactions] undefined appendHTMLUnsafe([Trusted="Html:ShadowRoot appendHTMLUnsafe"] DOMString html, optional SetHTMLUnsafeOptions options = {});
+  [CEReactions] undefined prependHTMLUnsafe([Trusted="Html:ShadowRoot prependHTMLUnsafe"] DOMString html, optional SetHTMLUnsafeOptions options = {});
+};
 partial interface Element { [CEReactions] undefined setHTML(DOMString html, optional SetHTMLOptions options = {}); };
 partial interface ShadowRoot { [CEReactions] undefined setHTML(DOMString html, optional SetHTMLOptions options = {}); };
 partial interface Document { static Document parseHTML(DOMString html, optional SetHTMLOptions options = {}); };

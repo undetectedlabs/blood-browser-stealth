@@ -39,7 +39,7 @@ null
 true
 undefined
 true
-throws NotAllowedError: requestStorageAccessFor not allowed
+throws TypeError: document.requestStorageAccessFor is not a function
 [true, null]
 throws InvalidStateError: Failed to execute 'exitPictureInPicture' on 'Document': There is no Picture-in-Picture element in this document.
 throws InvalidStateError: Failed to execute 'requestPictureInPicture' on 'HTMLVideoElement': Metadata for the video element are not loaded yet.

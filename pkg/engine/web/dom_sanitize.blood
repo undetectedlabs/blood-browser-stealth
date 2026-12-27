@@ -317,3 +317,50 @@ pub fn GamepadEvent_new(mut rt: js.Runtime, name: str, init: GamepadEventInit) -
     h
 }
 pub fn GamepadEvent_gamepad(mut rt: js.Runtime, this: Handle) -> js.Value { field_or(mut rt, this, "gamepad", js.NULL) }
+
+// -- Markup put beside what is there (https://github.com/whatwg/html/pull/11669, as Chrome 159 has it) --
+
+priv enum Beside { Append, Prepend, Before, After, Replace }
+
+/// `safe` puts the markup through a sanitizer whether or not the page names one.
+priv fn insert_html(mut rt: js.Runtime, n: base.NodeId, at: Beside, text: str, sanitizer: js.Value, safe: bool, run: bool) fails { js.Throw } {
+    let inside = at is .Append | .Prepend
+    let parent = if inside { n } else { rt.host.doc.nodes[n.ix].parent }
+    if parent.is_none() { return }
+    let p: view dom.Node = rt.host.doc.nodes[parent.ix]
+    if !(p.kind is .Element) && p.flags & dom.F_SHADOW_ROOT == 0 { fail dom_error(mut rt, "HierarchyRequestError", "Invalid parent for HTML insertion") }
+    let clean: Vec<Sanitizer> = if safe || !sanitizer.is_undefined() { [chosen_sanitizer(mut rt, sanitizer)?] } else { [] }
+    if safe && name_of(rt.host.doc, parent).name == "script" { return }
+    let f = parse_markup(mut rt, parent, text, true)?
+    if !clean.is_empty() { sanitize(mut rt, f, clean[0], 0) }
+    if run && !safe { revive_scripts(mut rt, f) }
+    let target = if inside { content_target(rt.host.doc, parent) } else { parent }
+    let before = match at {
+        .Append => base.NO_NODE
+        .Prepend => rt.host.doc.nodes[target.ix].first
+        .Before => n
+        .After => rt.host.doc.nodes[n.ix].next
+        .Replace => { replace_node(mut rt, parent, f, n)?; return }
+    }
+    pre_insert(mut rt, target, f, before)?
+}
+pub fn Element_append_html(mut rt: js.Runtime, this: base.NodeId, text: str, options: SetHTMLOptions) fails { js.Throw } { insert_html(mut rt, this, .Append, text, options.sanitizer, true, false)? }
+pub fn Element_append_html_unsafe(mut rt: js.Runtime, this: base.NodeId, text: str, options: SetHTMLUnsafeOptions) fails { js.Throw } { insert_html(mut rt, this, .Append, text, options.sanitizer, false, options.run_scripts)? }
+pub fn Element_prepend_html(mut rt: js.Runtime, this: base.NodeId, text: str, options: SetHTMLOptions) fails { js.Throw } { insert_html(mut rt, this, .Prepend, text, options.sanitizer, true, false)? }
+pub fn Element_prepend_html_unsafe(mut rt: js.Runtime, this: base.NodeId, text: str, options: SetHTMLUnsafeOptions) fails { js.Throw } { insert_html(mut rt, this, .Prepend, text, options.sanitizer, false, options.run_scripts)? }
+pub fn Element_before_html(mut rt: js.Runtime, this: base.NodeId, text: str, options: SetHTMLOptions) fails { js.Throw } { insert_html(mut rt, this, .Before, text, options.sanitizer, true, false)? }
+pub fn Element_before_html_unsafe(mut rt: js.Runtime, this: base.NodeId, text: str, options: SetHTMLUnsafeOptions) fails { js.Throw } { insert_html(mut rt, this, .Before, text, options.sanitizer, false, options.run_scripts)? }
+pub fn Element_after_html(mut rt: js.Runtime, this: base.NodeId, text: str, options: SetHTMLOptions) fails { js.Throw } { insert_html(mut rt, this, .After, text, options.sanitizer, true, false)? }
+pub fn Element_after_html_unsafe(mut rt: js.Runtime, this: base.NodeId, text: str, options: SetHTMLUnsafeOptions) fails { js.Throw } { insert_html(mut rt, this, .After, text, options.sanitizer, false, options.run_scripts)? }
+pub fn Element_replace_with_html(mut rt: js.Runtime, this: base.NodeId, text: str, options: SetHTMLOptions) fails { js.Throw } { insert_html(mut rt, this, .Replace, text, options.sanitizer, true, false)? }
+pub fn Element_replace_with_html_unsafe(mut rt: js.Runtime, this: base.NodeId, text: str, options: SetHTMLUnsafeOptions) fails { js.Throw } { insert_html(mut rt, this, .Replace, text, options.sanitizer, false, options.run_scripts)? }
+pub fn CharacterData_before_html(mut rt: js.Runtime, this: base.NodeId, text: str, options: SetHTMLOptions) fails { js.Throw } { insert_html(mut rt, this, .Before, text, options.sanitizer, true, false)? }
+pub fn CharacterData_before_html_unsafe(mut rt: js.Runtime, this: base.NodeId, text: str, options: SetHTMLUnsafeOptions) fails { js.Throw } { insert_html(mut rt, this, .Before, text, options.sanitizer, false, options.run_scripts)? }
+pub fn CharacterData_after_html(mut rt: js.Runtime, this: base.NodeId, text: str, options: SetHTMLOptions) fails { js.Throw } { insert_html(mut rt, this, .After, text, options.sanitizer, true, false)? }
+pub fn CharacterData_after_html_unsafe(mut rt: js.Runtime, this: base.NodeId, text: str, options: SetHTMLUnsafeOptions) fails { js.Throw } { insert_html(mut rt, this, .After, text, options.sanitizer, false, options.run_scripts)? }
+pub fn CharacterData_replace_with_html(mut rt: js.Runtime, this: base.NodeId, text: str, options: SetHTMLOptions) fails { js.Throw } { insert_html(mut rt, this, .Replace, text, options.sanitizer, true, false)? }
+pub fn CharacterData_replace_with_html_unsafe(mut rt: js.Runtime, this: base.NodeId, text: str, options: SetHTMLUnsafeOptions) fails { js.Throw } { insert_html(mut rt, this, .Replace, text, options.sanitizer, false, options.run_scripts)? }
+pub fn ShadowRoot_append_html(mut rt: js.Runtime, this: base.NodeId, text: str, options: SetHTMLOptions) fails { js.Throw } { insert_html(mut rt, this, .Append, text, options.sanitizer, true, false)? }
+pub fn ShadowRoot_append_html_unsafe(mut rt: js.Runtime, this: base.NodeId, text: str, options: SetHTMLUnsafeOptions) fails { js.Throw } { insert_html(mut rt, this, .Append, text, options.sanitizer, false, options.run_scripts)? }
+pub fn ShadowRoot_prepend_html(mut rt: js.Runtime, this: base.NodeId, text: str, options: SetHTMLOptions) fails { js.Throw } { insert_html(mut rt, this, .Prepend, text, options.sanitizer, true, false)? }
+pub fn ShadowRoot_prepend_html_unsafe(mut rt: js.Runtime, this: base.NodeId, text: str, options: SetHTMLUnsafeOptions) fails { js.Throw } { insert_html(mut rt, this, .Prepend, text, options.sanitizer, false, options.run_scripts)? }

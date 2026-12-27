@@ -32,3 +32,22 @@ test "cues stay in the order of their times" {
     assert nav_gives(mut rt, "var t=document.createElement('video').addTextTrack('captions'), a=new VTTCue(5,6,'<b>x</b>'), b=new VTTCue(1,2,'y'); a.id='a'; t.addCue(a); t.addCue(b); put([t.cues.length, t.cues[0]===b, t.cues.getCueById('a')===a, a.track===t, t.activeCues.length, a.line, a.align, a.size, a.getCueAsHTML().firstChild.nodeName, a instanceof TextTrackCue]); t.removeCue(a); try{t.removeCue(a)}catch(e){put(e.name)}; t.mode='disabled'; put([t.cues, a.track])", "2,true,true,true,0,auto,center,100,B,true|NotFoundError|,")?
     assert nav_gives(mut rt, "document.body.innerHTML='<svg id=s viewBox=\"0 0 9 8\"><rect id=r width=5 height=5 /></svg>'; var s=document.getElementById('s'), w=s.viewBox.baseVal; w.width=50; put(s.getAttribute('viewBox')); s.setAttribute('viewBox','1 2 3 4'); put([s.viewBox.baseVal===w, w.x]); put(document.getElementById('r').isPointInStroke(new DOMPoint(0,2)))", "0 0 50 8|true,1|true")?
 }
+
+// What Chrome 159 left behind for each.
+test "markup goes before, into, after or in place of what is there" {
+    let rt = nav_lab()?
+    defer rt.close()
+    let _ = try win_eval(mut rt, "var X='<b id=n onclick=\"x()\">B</b><script>1<\\/script>t', d=()=>{const e=document.createElement('div');e.innerHTML='<i>1</i><u>2</u>';return e}, q=(m,o)=>{const e=d();const r=e.firstChild[m](X,o);return r+e.innerHTML}, t=f=>{try{return f()}catch(x){return x.name+': '+x.message}}")
+    for (code, want) in [
+        ("q('appendHTML')", "undefined<i>1<b>B</b>t</i><u>2</u>"), ("q('prependHTML')", "undefined<i><b>B</b>t1</i><u>2</u>")
+        ("q('beforeHTML')", "undefined<b>B</b>t<i>1</i><u>2</u>"), ("q('afterHTML')", "undefined<i>1</i><b>B</b>t<u>2</u>"), ("q('replaceWithHTML')", "undefined<b>B</b>t<u>2</u>")
+        ("q('appendHTMLUnsafe')", "undefined<i>1<b id=\"n\" onclick=\"x()\">B</b><script>1</script>t</i><u>2</u>"), ("q('replaceWithHTMLUnsafe')", "undefined<b id=\"n\" onclick=\"x()\">B</b><script>1</script>t<u>2</u>")
+        ("(()=>{const e=document.createElement('div');e.innerHTML='x<u>2</u>';e.firstChild.replaceWithHTML('<b>B</b>');return e.innerHTML})()", "<b>B</b><u>2</u>")
+        ("(()=>{const s=document.createElement('div').attachShadow({mode:'open'});s.innerHTML='<i>1</i>';s.prependHTML('<b onclick=1>B</b>');return s.innerHTML})()", "<b>B</b><i>1</i>")
+        ("t(()=>String(document.createElement('p').beforeHTML('<b>1</b>')))", "undefined")
+        ("t(()=>new DOMParser().parseFromString('<p>','text/html').documentElement.beforeHTML('<b>1</b>'))", "HierarchyRequestError: Failed to execute 'beforeHTML' on 'Element': Invalid parent for HTML insertion")
+        ("t(()=>{const f=document.createDocumentFragment(),e=document.createElement('i');f.append(e);e.afterHTML('<b>2</b>')})", "HierarchyRequestError: Failed to execute 'afterHTML' on 'Element': Invalid parent for HTML insertion")
+        ("(()=>{const r=document.createElement('tr');r.appendHTML('<td>1<td>2');return r.innerHTML})()", "<td>1</td><td>2</td>")
+        ("'cpuPerformance' in navigator && !('requestStorageAccessFor' in document)", "true")
+    ] { assert nav_gives(mut rt, "put($code)", want)? }
+}

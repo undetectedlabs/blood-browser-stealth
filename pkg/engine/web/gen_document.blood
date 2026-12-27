@@ -82,126 +82,83 @@ pub fn call_document(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool 
             }
             31 => document_31(mut rt, a)?
             32 => document_32(mut rt, a)?
+            33 => document_33(mut rt, a)?
+            34 => document_34(mut rt, a)?
+            35 => document_35(mut rt, a)?
+            36 => document_36(mut rt, a)?
+            37 => document_37(mut rt, a)?
+            38 => document_38(mut rt, a)?
             // Document.webkitIsFullScreen
-            33 => {
+            39 => {
                 let this = web.bind.this_node(mut rt, a, web.CLS_DOCUMENT, web.CLS_DOCUMENT_END)?
                 rt.ret = web.bind.boolean(web.Document_webkit_is_full_screen(rt, this))
             }
             // Document.webkitCurrentFullScreenElement
-            35 => {
+            41 => {
                 let this = web.bind.this_node(mut rt, a, web.CLS_DOCUMENT, web.CLS_DOCUMENT_END)?
                 let r = web.Document_webkit_current_full_screen_element(rt, this)
                 rt.ret = web.wrap_node(mut rt, r)
             }
             // Document.webkitFullscreenEnabled
-            37 => {
+            43 => {
                 let this = web.bind.this_node(mut rt, a, web.CLS_DOCUMENT, web.CLS_DOCUMENT_END)?
                 rt.ret = web.bind.boolean(web.Document_webkit_fullscreen_enabled(rt, this))
             }
             // Document.webkitFullscreenElement
-            39 => {
+            45 => {
                 let this = web.bind.this_node(mut rt, a, web.CLS_DOCUMENT, web.CLS_DOCUMENT_END)?
                 let r = web.Document_webkit_fullscreen_element(rt, this)
                 rt.ret = web.wrap_node(mut rt, r)
             }
             // Document.webkitExitFullscreen
-            41 => {
+            47 => {
                 let this = web.bind.this_node(mut rt, a, web.CLS_DOCUMENT, web.CLS_DOCUMENT_END)?
                 web.Document_webkit_exit_fullscreen(mut rt, this)
                 rt.ret = js.UNDEFINED
             }
             // Document.webkitCancelFullScreen
-            42 => {
+            48 => {
                 let this = web.bind.this_node(mut rt, a, web.CLS_DOCUMENT, web.CLS_DOCUMENT_END)?
                 web.Document_webkit_cancel_full_screen(mut rt, this)
                 rt.ret = js.UNDEFINED
             }
             // Document.prerendering
-            47 => {
+            53 => {
                 let _ = web.bind.this_ref(mut rt, a, web.CLS_DOCUMENT, web.CLS_DOCUMENT_END)?
                 rt.ret = web.bind.boolean(web.Document_prerendering())
             }
             // Document.wasDiscarded
-            51 => {
+            57 => {
                 let _ = web.bind.this_ref(mut rt, a, web.CLS_DOCUMENT, web.CLS_DOCUMENT_END)?
                 rt.ret = web.bind.boolean(web.Document_was_discarded())
             }
             // Document.webkitHidden
-            53 => {
+            59 => {
                 let this = web.bind.this_node(mut rt, a, web.CLS_DOCUMENT, web.CLS_DOCUMENT_END)?
                 rt.ret = web.bind.boolean(web.Document_webkit_hidden(rt, this))
             }
             // Document.webkitVisibilityState
-            55 => {
+            61 => {
                 let this = web.bind.this_node(mut rt, a, web.CLS_DOCUMENT, web.CLS_DOCUMENT_END)?
                 let r = web.Document_webkit_visibility_state(rt, this)
                 rt.ret = web.bind.text(mut rt, r.text())
             }
             // Document.xmlEncoding
-            61 => {
+            67 => {
                 let _ = web.bind.this_ref(mut rt, a, web.CLS_DOCUMENT, web.CLS_DOCUMENT_END)?
                 let r = web.Document_xml_encoding()
                 rt.ret = (match r { .Some(x) => web.bind.text(mut rt, x), .None => js.NULL })
             }
             // Document.xmlVersion
-            63 => {
+            69 => {
                 let this = web.bind.this_node(mut rt, a, web.CLS_DOCUMENT, web.CLS_DOCUMENT_END)?
                 let r = web.Document_xml_version(rt.host.doc, this)
                 rt.ret = (match r { .Some(x) => web.bind.text(mut rt, x), .None => js.NULL })
             }
             // Document.xmlStandalone
-            65 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_DOCUMENT, web.CLS_DOCUMENT_END)?
-                rt.ret = web.bind.boolean(web.Document_xml_standalone())
-            }
-            67 => {
-                try {
-                    document_67_do(mut rt, a)?
-                    let result = rt.ret
-                    rt.ret = rt.promise_of(result)?
-                } catch {
-                    js.Throw { v } => {
-                        rt.ret = web.rejected_call(mut rt, a, v)
-                    }
-                }
-            }
-            68 => {
-                try {
-                    document_68_do(mut rt, a)?
-                    let result = rt.ret
-                    rt.ret = rt.promise_of(result)?
-                } catch {
-                    js.Throw { v } => {
-                        rt.ret = web.rejected_call(mut rt, a, v)
-                    }
-                }
-            }
-            69 => {
-                try {
-                    document_69_do(mut rt, a)?
-                    let result = rt.ret
-                    rt.ret = rt.promise_of(result)?
-                } catch {
-                    js.Throw { v } => {
-                        rt.ret = web.rejected_call(mut rt, a, v)
-                    }
-                }
-            }
-            70 => {
-                try {
-                    document_70_do(mut rt, a)?
-                    let result = rt.ret
-                    rt.ret = rt.promise_of(result)?
-                } catch {
-                    js.Throw { v } => {
-                        rt.ret = web.rejected_call(mut rt, a, v)
-                    }
-                }
-            }
-            // Document.pictureInPictureEnabled
             71 => {
                 let _ = web.bind.this_ref(mut rt, a, web.CLS_DOCUMENT, web.CLS_DOCUMENT_END)?
-                rt.ret = web.bind.boolean(web.Document_picture_in_picture_enabled())
+                rt.ret = web.bind.boolean(web.Document_xml_standalone())
             }
             73 => {
                 try {
@@ -214,85 +171,137 @@ pub fn call_document(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool 
                     }
                 }
             }
-            82 => document_82(mut rt, a)?
+            74 => {
+                try {
+                    document_74_do(mut rt, a)?
+                    let result = rt.ret
+                    rt.ret = rt.promise_of(result)?
+                } catch {
+                    js.Throw { v } => {
+                        rt.ret = web.rejected_call(mut rt, a, v)
+                    }
+                }
+            }
+            75 => {
+                try {
+                    document_75_do(mut rt, a)?
+                    let result = rt.ret
+                    rt.ret = rt.promise_of(result)?
+                } catch {
+                    js.Throw { v } => {
+                        rt.ret = web.rejected_call(mut rt, a, v)
+                    }
+                }
+            }
+            // Document.pictureInPictureEnabled
+            76 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_DOCUMENT, web.CLS_DOCUMENT_END)?
+                rt.ret = web.bind.boolean(web.Document_picture_in_picture_enabled())
+            }
+            78 => {
+                try {
+                    document_78_do(mut rt, a)?
+                    let result = rt.ret
+                    rt.ret = rt.promise_of(result)?
+                } catch {
+                    js.Throw { v } => {
+                        rt.ret = web.rejected_call(mut rt, a, v)
+                    }
+                }
+            }
+            87 => document_87(mut rt, a)?
             // Document.pictureInPictureElement
-            83 => {
+            88 => {
                 let _ = web.bind.this_ref(mut rt, a, web.CLS_DOCUMENT, web.CLS_DOCUMENT_END)?
                 let r = web.DocumentOrShadowRoot_picture_in_picture_element()
                 rt.ret = web.wrap_node(mut rt, r)
             }
-            87 => document_87(mut rt, a)?
+            92 => document_92(mut rt, a)?
+            93 => document_93(mut rt, a)?
+            94 => document_94(mut rt, a)?
+            95 => document_95(mut rt, a)?
+            96 => document_96(mut rt, a)?
             // ShadowRoot.pictureInPictureElement
-            88 => {
+            97 => {
                 let _ = web.bind.this_ref(mut rt, a, web.CLS_SHADOW_ROOT, web.CLS_SHADOW_ROOT)?
                 let r = web.DocumentOrShadowRoot_picture_in_picture_element()
                 rt.ret = web.wrap_node(mut rt, r)
             }
-            90 => document_90(mut rt, a)?
-            91 => document_91(mut rt, a)?
-            97 => document_97(mut rt, a)?
+            99 => document_99(mut rt, a)?
             100 => document_100(mut rt, a)?
+            106 => document_106(mut rt, a)?
             109 => document_109(mut rt, a)?
+            118 => document_118(mut rt, a)?
+            119 => document_119(mut rt, a)?
+            120 => document_120(mut rt, a)?
+            121 => document_121(mut rt, a)?
+            122 => document_122(mut rt, a)?
+            123 => document_123(mut rt, a)?
+            124 => document_124(mut rt, a)?
+            125 => document_125(mut rt, a)?
+            126 => document_126(mut rt, a)?
+            127 => document_127(mut rt, a)?
+            128 => document_128(mut rt, a)?
             // UIEvent.sourceCapabilities
-            110 => {
+            129 => {
                 let _ = web.bind.this_ref(mut rt, a, web.CLS_UI_EVENT, web.CLS_UI_EVENT_END)?
                 rt.ret = web.UIEvent_source_capabilities()
             }
             // MouseEvent.fromElement
-            112 => {
+            131 => {
                 let this = web.bind.this_slot(mut rt, a, web.CLS_MOUSE_EVENT, web.CLS_MOUSE_EVENT_END)?
                 rt.ret = web.MouseEvent_from_element(mut rt, this)
             }
             // MouseEvent.toElement
-            114 => {
+            133 => {
                 let this = web.bind.this_slot(mut rt, a, web.CLS_MOUSE_EVENT, web.CLS_MOUSE_EVENT_END)?
                 rt.ret = web.MouseEvent_to_element(mut rt, this)
             }
             // WheelEvent.wheelDelta
-            116 => {
+            135 => {
                 let this = web.bind.this_slot(mut rt, a, web.CLS_WHEEL_EVENT, web.CLS_WHEEL_EVENT)?
                 rt.ret = web.bind.int(web.WheelEvent_wheel_delta(mut rt, this))
             }
             // WheelEvent.wheelDeltaX
-            118 => {
+            137 => {
                 let this = web.bind.this_slot(mut rt, a, web.CLS_WHEEL_EVENT, web.CLS_WHEEL_EVENT)?
                 rt.ret = web.bind.int(web.WheelEvent_wheel_delta_x(mut rt, this))
             }
             // WheelEvent.wheelDeltaY
-            120 => {
+            139 => {
                 let this = web.bind.this_slot(mut rt, a, web.CLS_WHEEL_EVENT, web.CLS_WHEEL_EVENT)?
                 rt.ret = web.bind.int(web.WheelEvent_wheel_delta_y(mut rt, this))
             }
             // File.lastModifiedDate
-            122 => {
+            141 => {
                 let this = web.bind.this_slot(mut rt, a, web.CLS_FILE, web.CLS_FILE)?
                 rt.ret = web.File_last_modified_date(mut rt, this)?
             }
             // HTMLInputElement.webkitEntries
-            138 => {
+            157 => {
                 let _ = web.bind.this_ref(mut rt, a, web.CLS_HTML_INPUT_ELEMENT, web.CLS_HTML_INPUT_ELEMENT)?
                 rt.ret = web.HTMLInputElement_webkit_entries(mut rt)
             }
-            143 => document_143(mut rt, a)?
+            162 => document_162(mut rt, a)?
             // HTMLMediaElement.webkitAudioDecodedByteCount
-            144 => {
+            163 => {
                 let _ = web.bind.this_ref(mut rt, a, web.CLS_HTML_MEDIA_ELEMENT, web.CLS_HTML_MEDIA_ELEMENT_END)?
                 rt.ret = web.bind.uint(web.HTMLMediaElement_webkit_audio_decoded_byte_count())
             }
             // HTMLMediaElement.webkitVideoDecodedByteCount
-            146 => {
+            165 => {
                 let _ = web.bind.this_ref(mut rt, a, web.CLS_HTML_MEDIA_ELEMENT, web.CLS_HTML_MEDIA_ELEMENT_END)?
                 rt.ret = web.bind.uint(web.HTMLMediaElement_webkit_video_decoded_byte_count())
             }
             // HTMLMediaElement.sinkId
-            148 => {
+            167 => {
                 let _ = web.bind.this_ref(mut rt, a, web.CLS_HTML_MEDIA_ELEMENT, web.CLS_HTML_MEDIA_ELEMENT_END)?
                 let r = web.HTMLMediaElement_sink_id()
                 rt.ret = web.bind.text(mut rt, r)
             }
-            150 => {
+            169 => {
                 try {
-                    document_150_do(mut rt, a)?
+                    document_169_do(mut rt, a)?
                     let result = rt.ret
                     rt.ret = rt.promise_of(result)?
                 } catch {
@@ -302,13 +311,13 @@ pub fn call_document(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool 
                 }
             }
             // HTMLMediaElement.mediaKeys
-            151 => {
+            170 => {
                 let _ = web.bind.this_ref(mut rt, a, web.CLS_HTML_MEDIA_ELEMENT, web.CLS_HTML_MEDIA_ELEMENT_END)?
                 rt.ret = web.HTMLMediaElement_media_keys()
             }
-            153 => {
+            172 => {
                 try {
-                    document_153_do(mut rt, a)?
+                    document_172_do(mut rt, a)?
                     let result = rt.ret
                     rt.ret = rt.promise_of(result)?
                 } catch {
@@ -317,9 +326,9 @@ pub fn call_document(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool 
                     }
                 }
             }
-            158 => {
+            177 => {
                 try {
-                    document_158_do(mut rt, a)?
+                    document_177_do(mut rt, a)?
                     let result = rt.ret
                     rt.ret = rt.promise_of(result)?
                 } catch {
@@ -328,58 +337,58 @@ pub fn call_document(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool 
                     }
                 }
             }
-            165 => document_165(mut rt, a)?
-            166 => document_166(mut rt, a)?
+            184 => document_184(mut rt, a)?
+            185 => document_185(mut rt, a)?
             // HTMLVideoElement.webkitDecodedFrameCount
-            167 => {
+            186 => {
                 let _ = web.bind.this_ref(mut rt, a, web.CLS_HTML_VIDEO_ELEMENT, web.CLS_HTML_VIDEO_ELEMENT)?
                 rt.ret = web.bind.uint(web.HTMLVideoElement_webkit_decoded_frame_count())
             }
             // HTMLVideoElement.webkitDroppedFrameCount
-            169 => {
+            188 => {
                 let _ = web.bind.this_ref(mut rt, a, web.CLS_HTML_VIDEO_ELEMENT, web.CLS_HTML_VIDEO_ELEMENT)?
                 rt.ret = web.bind.uint(web.HTMLVideoElement_webkit_dropped_frame_count())
             }
             // Window.external
-            173 => {
+            192 => {
                 web.bind.check_global(mut rt, a)?
                 rt.ret = web.Window_external(mut rt)
             }
             // Window.styleMedia
-            175 => {
+            194 => {
                 web.bind.check_global(mut rt, a)?
                 rt.ret = web.Window_style_media(mut rt)
             }
             // Window.offscreenBuffering
-            177 => {
+            196 => {
                 web.bind.check_global(mut rt, a)?
                 rt.ret = web.Window_offscreen_buffering()
             }
-            179 => document_179(mut rt, a)?
+            198 => document_198(mut rt, a)?
             // Selection.baseNode
-            190 => {
+            209 => {
                 let this = web.bind.this_slot(mut rt, a, web.CLS_SELECTION, web.CLS_SELECTION)?
                 let r = web.Selection_base_node(rt, this)
                 rt.ret = web.wrap_node(mut rt, r)
             }
             // Selection.baseOffset
-            192 => {
+            211 => {
                 let this = web.bind.this_slot(mut rt, a, web.CLS_SELECTION, web.CLS_SELECTION)?
                 rt.ret = web.bind.uint(web.Selection_base_offset(rt, this))
             }
             // Selection.extentNode
-            194 => {
+            213 => {
                 let this = web.bind.this_slot(mut rt, a, web.CLS_SELECTION, web.CLS_SELECTION)?
                 let r = web.Selection_extent_node(rt, this)
                 rt.ret = web.wrap_node(mut rt, r)
             }
             // Selection.extentOffset
-            196 => {
+            215 => {
                 let this = web.bind.this_slot(mut rt, a, web.CLS_SELECTION, web.CLS_SELECTION)?
                 rt.ret = web.bind.uint(web.Selection_extent_offset(rt, this))
             }
             // Performance.memory
-            198 => {
+            217 => {
                 let _ = web.bind.this_ref(mut rt, a, web.CLS_PERFORMANCE, web.CLS_PERFORMANCE)?
                 rt.ret = web.Performance_memory(mut rt)
             }
@@ -503,16 +512,112 @@ priv fn document_32(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     rt.ret = js.UNDEFINED
 }
 
+/// CharacterData.beforeHTML
+@inline(never)
+priv fn document_33(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let this = web.bind.this_node(mut rt, a, web.CLS_CHARACTER_DATA, web.CLS_CHARACTER_DATA_END)?
+    web.bind.need(mut rt, a, 1, "CharacterData.beforeHTML")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: str = web.bind.to_text(mut rt, v0)?
+    let v1 = web.bind.arg(rt, a, 1)
+    let x1: web.SetHTMLOptions = web.SetHTMLOptions.from_js(mut rt, v1)?
+    let ce = web.bind.ce_enter(mut rt)
+    let r = try web.CharacterData_before_html(mut rt, this, x0, x1)
+    web.bind.ce_leave(mut rt, ce)
+    r?
+    rt.ret = js.UNDEFINED
+}
+
+/// CharacterData.afterHTML
+@inline(never)
+priv fn document_34(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let this = web.bind.this_node(mut rt, a, web.CLS_CHARACTER_DATA, web.CLS_CHARACTER_DATA_END)?
+    web.bind.need(mut rt, a, 1, "CharacterData.afterHTML")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: str = web.bind.to_text(mut rt, v0)?
+    let v1 = web.bind.arg(rt, a, 1)
+    let x1: web.SetHTMLOptions = web.SetHTMLOptions.from_js(mut rt, v1)?
+    let ce = web.bind.ce_enter(mut rt)
+    let r = try web.CharacterData_after_html(mut rt, this, x0, x1)
+    web.bind.ce_leave(mut rt, ce)
+    r?
+    rt.ret = js.UNDEFINED
+}
+
+/// CharacterData.replaceWithHTML
+@inline(never)
+priv fn document_35(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let this = web.bind.this_node(mut rt, a, web.CLS_CHARACTER_DATA, web.CLS_CHARACTER_DATA_END)?
+    web.bind.need(mut rt, a, 1, "CharacterData.replaceWithHTML")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: str = web.bind.to_text(mut rt, v0)?
+    let v1 = web.bind.arg(rt, a, 1)
+    let x1: web.SetHTMLOptions = web.SetHTMLOptions.from_js(mut rt, v1)?
+    let ce = web.bind.ce_enter(mut rt)
+    let r = try web.CharacterData_replace_with_html(mut rt, this, x0, x1)
+    web.bind.ce_leave(mut rt, ce)
+    r?
+    rt.ret = js.UNDEFINED
+}
+
+/// CharacterData.beforeHTMLUnsafe
+@inline(never)
+priv fn document_36(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let this = web.bind.this_node(mut rt, a, web.CLS_CHARACTER_DATA, web.CLS_CHARACTER_DATA_END)?
+    web.bind.need(mut rt, a, 1, "CharacterData.beforeHTMLUnsafe")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: str = web.trusted(mut rt, v0, .Html, "CharacterData beforeHTMLUnsafe")?
+    let v1 = web.bind.arg(rt, a, 1)
+    let x1: web.SetHTMLUnsafeOptions = web.SetHTMLUnsafeOptions.from_js(mut rt, v1)?
+    let ce = web.bind.ce_enter(mut rt)
+    let r = try web.CharacterData_before_html_unsafe(mut rt, this, x0, x1)
+    web.bind.ce_leave(mut rt, ce)
+    r?
+    rt.ret = js.UNDEFINED
+}
+
+/// CharacterData.afterHTMLUnsafe
+@inline(never)
+priv fn document_37(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let this = web.bind.this_node(mut rt, a, web.CLS_CHARACTER_DATA, web.CLS_CHARACTER_DATA_END)?
+    web.bind.need(mut rt, a, 1, "CharacterData.afterHTMLUnsafe")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: str = web.trusted(mut rt, v0, .Html, "CharacterData afterHTMLUnsafe")?
+    let v1 = web.bind.arg(rt, a, 1)
+    let x1: web.SetHTMLUnsafeOptions = web.SetHTMLUnsafeOptions.from_js(mut rt, v1)?
+    let ce = web.bind.ce_enter(mut rt)
+    let r = try web.CharacterData_after_html_unsafe(mut rt, this, x0, x1)
+    web.bind.ce_leave(mut rt, ce)
+    r?
+    rt.ret = js.UNDEFINED
+}
+
+/// CharacterData.replaceWithHTMLUnsafe
+@inline(never)
+priv fn document_38(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let this = web.bind.this_node(mut rt, a, web.CLS_CHARACTER_DATA, web.CLS_CHARACTER_DATA_END)?
+    web.bind.need(mut rt, a, 1, "CharacterData.replaceWithHTMLUnsafe")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: str = web.trusted(mut rt, v0, .Html, "CharacterData replaceWithHTMLUnsafe")?
+    let v1 = web.bind.arg(rt, a, 1)
+    let x1: web.SetHTMLUnsafeOptions = web.SetHTMLUnsafeOptions.from_js(mut rt, v1)?
+    let ce = web.bind.ce_enter(mut rt)
+    let r = try web.CharacterData_replace_with_html_unsafe(mut rt, this, x0, x1)
+    web.bind.ce_leave(mut rt, ce)
+    r?
+    rt.ret = js.UNDEFINED
+}
+
 /// Document.hasStorageAccess
 @inline(never)
-priv fn document_67_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn document_73_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_DOCUMENT, web.CLS_DOCUMENT_END)?
     rt.ret = web.Document_has_storage_access()
 }
 
 /// Document.requestStorageAccess
 @inline(never)
-priv fn document_68_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn document_74_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_DOCUMENT, web.CLS_DOCUMENT_END)?
     let v0 = web.bind.arg(rt, a, 0)
     let x0: js.Value = v0
@@ -521,31 +626,21 @@ priv fn document_68_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// Document.hasUnpartitionedCookieAccess
 @inline(never)
-priv fn document_69_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn document_75_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_DOCUMENT, web.CLS_DOCUMENT_END)?
     rt.ret = web.Document_has_unpartitioned_cookie_access()
 }
 
-/// Document.requestStorageAccessFor
-@inline(never)
-priv fn document_70_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
-    let _ = web.bind.this_ref(mut rt, a, web.CLS_DOCUMENT, web.CLS_DOCUMENT_END)?
-    web.bind.need(mut rt, a, 1, "Document.requestStorageAccessFor")?
-    let v0 = web.bind.arg(rt, a, 0)
-    let x0: str = web.bind.to_text(mut rt, v0)?
-    rt.ret = web.Document_request_storage_access_for(mut rt, x0)?
-}
-
 /// Document.exitPictureInPicture
 @inline(never)
-priv fn document_73_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn document_78_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_DOCUMENT, web.CLS_DOCUMENT_END)?
     rt.ret = web.Document_exit_picture_in_picture(mut rt)?
 }
 
 /// Document.parseHTML
 @inline(never)
-priv fn document_82(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn document_87(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     web.bind.need(mut rt, a, 1, "Document.parseHTML")?
     let v0 = web.bind.arg(rt, a, 0)
     let x0: str = web.bind.to_text(mut rt, v0)?
@@ -555,9 +650,73 @@ priv fn document_82(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     rt.ret = web.wrap_node(mut rt, r)
 }
 
+/// ShadowRoot.appendHTML
+@inline(never)
+priv fn document_92(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let this = web.bind.this_node(mut rt, a, web.CLS_SHADOW_ROOT, web.CLS_SHADOW_ROOT)?
+    web.bind.need(mut rt, a, 1, "ShadowRoot.appendHTML")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: str = web.bind.to_text(mut rt, v0)?
+    let v1 = web.bind.arg(rt, a, 1)
+    let x1: web.SetHTMLOptions = web.SetHTMLOptions.from_js(mut rt, v1)?
+    let ce = web.bind.ce_enter(mut rt)
+    let r = try web.ShadowRoot_append_html(mut rt, this, x0, x1)
+    web.bind.ce_leave(mut rt, ce)
+    r?
+    rt.ret = js.UNDEFINED
+}
+
+/// ShadowRoot.prependHTML
+@inline(never)
+priv fn document_93(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let this = web.bind.this_node(mut rt, a, web.CLS_SHADOW_ROOT, web.CLS_SHADOW_ROOT)?
+    web.bind.need(mut rt, a, 1, "ShadowRoot.prependHTML")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: str = web.bind.to_text(mut rt, v0)?
+    let v1 = web.bind.arg(rt, a, 1)
+    let x1: web.SetHTMLOptions = web.SetHTMLOptions.from_js(mut rt, v1)?
+    let ce = web.bind.ce_enter(mut rt)
+    let r = try web.ShadowRoot_prepend_html(mut rt, this, x0, x1)
+    web.bind.ce_leave(mut rt, ce)
+    r?
+    rt.ret = js.UNDEFINED
+}
+
+/// ShadowRoot.appendHTMLUnsafe
+@inline(never)
+priv fn document_94(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let this = web.bind.this_node(mut rt, a, web.CLS_SHADOW_ROOT, web.CLS_SHADOW_ROOT)?
+    web.bind.need(mut rt, a, 1, "ShadowRoot.appendHTMLUnsafe")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: str = web.trusted(mut rt, v0, .Html, "ShadowRoot appendHTMLUnsafe")?
+    let v1 = web.bind.arg(rt, a, 1)
+    let x1: web.SetHTMLUnsafeOptions = web.SetHTMLUnsafeOptions.from_js(mut rt, v1)?
+    let ce = web.bind.ce_enter(mut rt)
+    let r = try web.ShadowRoot_append_html_unsafe(mut rt, this, x0, x1)
+    web.bind.ce_leave(mut rt, ce)
+    r?
+    rt.ret = js.UNDEFINED
+}
+
+/// ShadowRoot.prependHTMLUnsafe
+@inline(never)
+priv fn document_95(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let this = web.bind.this_node(mut rt, a, web.CLS_SHADOW_ROOT, web.CLS_SHADOW_ROOT)?
+    web.bind.need(mut rt, a, 1, "ShadowRoot.prependHTMLUnsafe")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: str = web.trusted(mut rt, v0, .Html, "ShadowRoot prependHTMLUnsafe")?
+    let v1 = web.bind.arg(rt, a, 1)
+    let x1: web.SetHTMLUnsafeOptions = web.SetHTMLUnsafeOptions.from_js(mut rt, v1)?
+    let ce = web.bind.ce_enter(mut rt)
+    let r = try web.ShadowRoot_prepend_html_unsafe(mut rt, this, x0, x1)
+    web.bind.ce_leave(mut rt, ce)
+    r?
+    rt.ret = js.UNDEFINED
+}
+
 /// ShadowRoot.setHTML
 @inline(never)
-priv fn document_87(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn document_96(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let this = web.bind.this_node(mut rt, a, web.CLS_SHADOW_ROOT, web.CLS_SHADOW_ROOT)?
     web.bind.need(mut rt, a, 1, "ShadowRoot.setHTML")?
     let v0 = web.bind.arg(rt, a, 0)
@@ -573,7 +732,7 @@ priv fn document_87(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// Element.webkitRequestFullscreen
 @inline(never)
-priv fn document_90(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn document_99(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let this = web.bind.this_node(mut rt, a, web.CLS_ELEMENT, web.CLS_ELEMENT_END)?
     let v0 = web.bind.arg(rt, a, 0)
     let x0: web.FullscreenOptions = web.FullscreenOptions.from_js(mut rt, v0)?
@@ -583,7 +742,7 @@ priv fn document_90(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// Element.webkitRequestFullScreen
 @inline(never)
-priv fn document_91(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn document_100(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let this = web.bind.this_node(mut rt, a, web.CLS_ELEMENT, web.CLS_ELEMENT_END)?
     let v0 = web.bind.arg(rt, a, 0)
     let x0: web.FullscreenOptions = web.FullscreenOptions.from_js(mut rt, v0)?
@@ -593,14 +752,14 @@ priv fn document_91(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// set Element.part
 @inline(never)
-priv fn document_97(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn document_106(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_ELEMENT, web.CLS_ELEMENT_END)?
     web.bind.put_forwards(mut rt, a, "part", "value")?
 }
 
 /// Element.scrollIntoViewIfNeeded
 @inline(never)
-priv fn document_100(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn document_109(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let this = web.bind.this_node(mut rt, a, web.CLS_ELEMENT, web.CLS_ELEMENT_END)?
     let v0 = web.bind.arg(rt, a, 0)
     let x0: bool = if v0 == js.UNDEFINED { true } else { web.bind.to_bool(rt, v0) }
@@ -608,9 +767,169 @@ priv fn document_100(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     rt.ret = js.UNDEFINED
 }
 
+/// Element.appendHTML
+@inline(never)
+priv fn document_118(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let this = web.bind.this_node(mut rt, a, web.CLS_ELEMENT, web.CLS_ELEMENT_END)?
+    web.bind.need(mut rt, a, 1, "Element.appendHTML")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: str = web.bind.to_text(mut rt, v0)?
+    let v1 = web.bind.arg(rt, a, 1)
+    let x1: web.SetHTMLOptions = web.SetHTMLOptions.from_js(mut rt, v1)?
+    let ce = web.bind.ce_enter(mut rt)
+    let r = try web.Element_append_html(mut rt, this, x0, x1)
+    web.bind.ce_leave(mut rt, ce)
+    r?
+    rt.ret = js.UNDEFINED
+}
+
+/// Element.prependHTML
+@inline(never)
+priv fn document_119(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let this = web.bind.this_node(mut rt, a, web.CLS_ELEMENT, web.CLS_ELEMENT_END)?
+    web.bind.need(mut rt, a, 1, "Element.prependHTML")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: str = web.bind.to_text(mut rt, v0)?
+    let v1 = web.bind.arg(rt, a, 1)
+    let x1: web.SetHTMLOptions = web.SetHTMLOptions.from_js(mut rt, v1)?
+    let ce = web.bind.ce_enter(mut rt)
+    let r = try web.Element_prepend_html(mut rt, this, x0, x1)
+    web.bind.ce_leave(mut rt, ce)
+    r?
+    rt.ret = js.UNDEFINED
+}
+
+/// Element.beforeHTML
+@inline(never)
+priv fn document_120(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let this = web.bind.this_node(mut rt, a, web.CLS_ELEMENT, web.CLS_ELEMENT_END)?
+    web.bind.need(mut rt, a, 1, "Element.beforeHTML")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: str = web.bind.to_text(mut rt, v0)?
+    let v1 = web.bind.arg(rt, a, 1)
+    let x1: web.SetHTMLOptions = web.SetHTMLOptions.from_js(mut rt, v1)?
+    let ce = web.bind.ce_enter(mut rt)
+    let r = try web.Element_before_html(mut rt, this, x0, x1)
+    web.bind.ce_leave(mut rt, ce)
+    r?
+    rt.ret = js.UNDEFINED
+}
+
+/// Element.afterHTML
+@inline(never)
+priv fn document_121(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let this = web.bind.this_node(mut rt, a, web.CLS_ELEMENT, web.CLS_ELEMENT_END)?
+    web.bind.need(mut rt, a, 1, "Element.afterHTML")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: str = web.bind.to_text(mut rt, v0)?
+    let v1 = web.bind.arg(rt, a, 1)
+    let x1: web.SetHTMLOptions = web.SetHTMLOptions.from_js(mut rt, v1)?
+    let ce = web.bind.ce_enter(mut rt)
+    let r = try web.Element_after_html(mut rt, this, x0, x1)
+    web.bind.ce_leave(mut rt, ce)
+    r?
+    rt.ret = js.UNDEFINED
+}
+
+/// Element.replaceWithHTML
+@inline(never)
+priv fn document_122(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let this = web.bind.this_node(mut rt, a, web.CLS_ELEMENT, web.CLS_ELEMENT_END)?
+    web.bind.need(mut rt, a, 1, "Element.replaceWithHTML")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: str = web.bind.to_text(mut rt, v0)?
+    let v1 = web.bind.arg(rt, a, 1)
+    let x1: web.SetHTMLOptions = web.SetHTMLOptions.from_js(mut rt, v1)?
+    let ce = web.bind.ce_enter(mut rt)
+    let r = try web.Element_replace_with_html(mut rt, this, x0, x1)
+    web.bind.ce_leave(mut rt, ce)
+    r?
+    rt.ret = js.UNDEFINED
+}
+
+/// Element.appendHTMLUnsafe
+@inline(never)
+priv fn document_123(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let this = web.bind.this_node(mut rt, a, web.CLS_ELEMENT, web.CLS_ELEMENT_END)?
+    web.bind.need(mut rt, a, 1, "Element.appendHTMLUnsafe")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: str = web.trusted(mut rt, v0, .Html, "Element appendHTMLUnsafe")?
+    let v1 = web.bind.arg(rt, a, 1)
+    let x1: web.SetHTMLUnsafeOptions = web.SetHTMLUnsafeOptions.from_js(mut rt, v1)?
+    let ce = web.bind.ce_enter(mut rt)
+    let r = try web.Element_append_html_unsafe(mut rt, this, x0, x1)
+    web.bind.ce_leave(mut rt, ce)
+    r?
+    rt.ret = js.UNDEFINED
+}
+
+/// Element.prependHTMLUnsafe
+@inline(never)
+priv fn document_124(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let this = web.bind.this_node(mut rt, a, web.CLS_ELEMENT, web.CLS_ELEMENT_END)?
+    web.bind.need(mut rt, a, 1, "Element.prependHTMLUnsafe")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: str = web.trusted(mut rt, v0, .Html, "Element prependHTMLUnsafe")?
+    let v1 = web.bind.arg(rt, a, 1)
+    let x1: web.SetHTMLUnsafeOptions = web.SetHTMLUnsafeOptions.from_js(mut rt, v1)?
+    let ce = web.bind.ce_enter(mut rt)
+    let r = try web.Element_prepend_html_unsafe(mut rt, this, x0, x1)
+    web.bind.ce_leave(mut rt, ce)
+    r?
+    rt.ret = js.UNDEFINED
+}
+
+/// Element.beforeHTMLUnsafe
+@inline(never)
+priv fn document_125(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let this = web.bind.this_node(mut rt, a, web.CLS_ELEMENT, web.CLS_ELEMENT_END)?
+    web.bind.need(mut rt, a, 1, "Element.beforeHTMLUnsafe")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: str = web.trusted(mut rt, v0, .Html, "Element beforeHTMLUnsafe")?
+    let v1 = web.bind.arg(rt, a, 1)
+    let x1: web.SetHTMLUnsafeOptions = web.SetHTMLUnsafeOptions.from_js(mut rt, v1)?
+    let ce = web.bind.ce_enter(mut rt)
+    let r = try web.Element_before_html_unsafe(mut rt, this, x0, x1)
+    web.bind.ce_leave(mut rt, ce)
+    r?
+    rt.ret = js.UNDEFINED
+}
+
+/// Element.afterHTMLUnsafe
+@inline(never)
+priv fn document_126(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let this = web.bind.this_node(mut rt, a, web.CLS_ELEMENT, web.CLS_ELEMENT_END)?
+    web.bind.need(mut rt, a, 1, "Element.afterHTMLUnsafe")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: str = web.trusted(mut rt, v0, .Html, "Element afterHTMLUnsafe")?
+    let v1 = web.bind.arg(rt, a, 1)
+    let x1: web.SetHTMLUnsafeOptions = web.SetHTMLUnsafeOptions.from_js(mut rt, v1)?
+    let ce = web.bind.ce_enter(mut rt)
+    let r = try web.Element_after_html_unsafe(mut rt, this, x0, x1)
+    web.bind.ce_leave(mut rt, ce)
+    r?
+    rt.ret = js.UNDEFINED
+}
+
+/// Element.replaceWithHTMLUnsafe
+@inline(never)
+priv fn document_127(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let this = web.bind.this_node(mut rt, a, web.CLS_ELEMENT, web.CLS_ELEMENT_END)?
+    web.bind.need(mut rt, a, 1, "Element.replaceWithHTMLUnsafe")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: str = web.trusted(mut rt, v0, .Html, "Element replaceWithHTMLUnsafe")?
+    let v1 = web.bind.arg(rt, a, 1)
+    let x1: web.SetHTMLUnsafeOptions = web.SetHTMLUnsafeOptions.from_js(mut rt, v1)?
+    let ce = web.bind.ce_enter(mut rt)
+    let r = try web.Element_replace_with_html_unsafe(mut rt, this, x0, x1)
+    web.bind.ce_leave(mut rt, ce)
+    r?
+    rt.ret = js.UNDEFINED
+}
+
 /// Element.setHTML
 @inline(never)
-priv fn document_109(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn document_128(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let this = web.bind.this_node(mut rt, a, web.CLS_ELEMENT, web.CLS_ELEMENT_END)?
     web.bind.need(mut rt, a, 1, "Element.setHTML")?
     let v0 = web.bind.arg(rt, a, 0)
@@ -626,14 +945,14 @@ priv fn document_109(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// set HTMLMediaElement.controlsList
 @inline(never)
-priv fn document_143(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn document_162(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_HTML_MEDIA_ELEMENT, web.CLS_HTML_MEDIA_ELEMENT_END)?
     web.bind.put_forwards(mut rt, a, "controlsList", "value")?
 }
 
 /// HTMLMediaElement.setSinkId
 @inline(never)
-priv fn document_150_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn document_169_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_HTML_MEDIA_ELEMENT, web.CLS_HTML_MEDIA_ELEMENT_END)?
     web.bind.need(mut rt, a, 1, "HTMLMediaElement.setSinkId")?
     let v0 = web.bind.arg(rt, a, 0)
@@ -643,7 +962,7 @@ priv fn document_150_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// HTMLMediaElement.setMediaKeys
 @inline(never)
-priv fn document_153_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn document_172_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_HTML_MEDIA_ELEMENT, web.CLS_HTML_MEDIA_ELEMENT_END)?
     web.bind.need(mut rt, a, 1, "HTMLMediaElement.setMediaKeys")?
     let v0 = web.bind.arg(rt, a, 0)
@@ -653,14 +972,14 @@ priv fn document_153_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// HTMLVideoElement.requestPictureInPicture
 @inline(never)
-priv fn document_158_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn document_177_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_HTML_VIDEO_ELEMENT, web.CLS_HTML_VIDEO_ELEMENT)?
     rt.ret = web.HTMLVideoElement_request_picture_in_picture(mut rt)?
 }
 
 /// HTMLVideoElement.requestVideoFrameCallback
 @inline(never)
-priv fn document_165(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn document_184(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_HTML_VIDEO_ELEMENT, web.CLS_HTML_VIDEO_ELEMENT)?
     web.bind.need(mut rt, a, 1, "HTMLVideoElement.requestVideoFrameCallback")?
     let v0 = web.bind.arg(rt, a, 0)
@@ -670,7 +989,7 @@ priv fn document_165(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// HTMLVideoElement.cancelVideoFrameCallback
 @inline(never)
-priv fn document_166(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn document_185(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_HTML_VIDEO_ELEMENT, web.CLS_HTML_VIDEO_ELEMENT)?
     web.bind.need(mut rt, a, 1, "HTMLVideoElement.cancelVideoFrameCallback")?
     let v0 = web.bind.arg(rt, a, 0)
@@ -681,7 +1000,7 @@ priv fn document_166(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// Window.find
 @inline(never)
-priv fn document_179(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn document_198(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     web.bind.check_global(mut rt, a)?
     let v0 = web.bind.arg(rt, a, 0)
     let x0: str = if v0 == js.UNDEFINED { "" } else { web.bind.to_text(mut rt, v0)? }

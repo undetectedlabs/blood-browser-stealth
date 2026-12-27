@@ -40,9 +40,6 @@ pub fn Document_set_design_mode(mut rt: js.Runtime, this: base.NodeId, v: str) {
 pub fn Document_has_storage_access() -> js.Value { js.TRUE }
 pub fn Document_request_storage_access(types: js.Value) -> js.Value { js.UNDEFINED }
 pub fn Document_has_unpartitioned_cookie_access() -> js.Value { js.TRUE }
-pub fn Document_request_storage_access_for(mut rt: js.Runtime, requested_origin: str) -> js.Value fails { js.Throw } {
-    fail win_error(mut rt, "NotAllowedError", "requestStorageAccessFor not allowed")
-}
 
 // -- document.all: a list, a function, and to a script that asks what it is, nothing -------------
 pub struct HTMLAllCollection { f: Found = Found {} }

@@ -61,7 +61,7 @@ priv fn weak_call(mut rt: Runtime, op: u32, set: bool, o: Value, x: Value, y: Va
     if !weak_key(rt, x) {
         if op == 4 { return UNDEFINED }
         if op < 3 { return FALSE }
-        fail rt.type_error("Invalid weak key")
+        fail rt.type_error(if set { "Invalid value used in weak set" } else { "Invalid value used as weak map key" })
     }
     let table = rt.hidden(o, 0).ix()
     let at = if table != 0 { weak_slot(rt, table, x) } else { 0 }

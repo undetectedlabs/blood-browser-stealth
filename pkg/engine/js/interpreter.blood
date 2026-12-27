@@ -171,7 +171,7 @@ priv fn push_frame(mut rt: Runtime, args: u32, argc: u32, target: Value, dst: u3
     }
     let this = rt.stack[args + 1]
     let kind = info.kind
-    if (kind is .ClassConstructor | .DerivedConstructor) && !target.is_object() { fail rt.type_error("Class constructor requires new") }
+    if (kind is .ClassConstructor | .DerivedConstructor) && !target.is_object() { fail rt.type_error("Class constructor ${rt.to_text(rt.get(rt.stack[args], js.sym.NAME)?)?} cannot be invoked without 'new'") }
     if kind is .DerivedConstructor { this = EMPTY }
     else if target.is_object() {
         if !info.ctor { fail rt.type_error("Not a constructor") }
@@ -1157,7 +1157,7 @@ priv fn slow_op(mut rt: Runtime, frame: Frame, op: u32, dst: u32, b: u32, c: u32
         }
         CONST_ERR => {
             if c == 1 && !info.strict { return }
-            fail rt.type_error("Assignment to constant variable")
+            fail rt.type_error("Assignment to constant variable.")
         }
         RESOLVE => {
             let key = rt.unit_key(unit, b)
@@ -1195,7 +1195,7 @@ priv fn slow_op(mut rt: Runtime, frame: Frame, op: u32, dst: u32, b: u32, c: u32
                     if rt.get_own(obj.ix(), key)? is .Some(d) {
                         if !init && d.value.is_empty() { fail rt.reference_error("Cannot access before initialization") }
                         if !init && !info.strict && d.flags & 7 == ENUMERABLE { return }
-                        if !init && d.flags & WRITABLE == 0 { fail rt.type_error("Assignment to constant variable") }
+                        if !init && d.flags & WRITABLE == 0 { fail rt.type_error("Assignment to constant variable.") }
                         rt.define_flags(obj, key, x, d.flags & 7)
                     }
                 } else {

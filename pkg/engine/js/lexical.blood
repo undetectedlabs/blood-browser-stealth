@@ -309,7 +309,7 @@ priv fn top_slow(mut rt: Runtime, frame: Frame, op: u32, dst: u32, name: u32, c:
     if rt.class_of(obj) == CLASS_ENV {
         if rt.get_own(obj.ix(), key)? is .Some(d) {
             if d.flags & ACCESSOR == 0 && d.value.is_empty() { fail rt.reference_error("Cannot access before initialization") }
-            if d.flags & WRITABLE == 0 { fail rt.type_error("Assignment to constant variable") }
+            if d.flags & WRITABLE == 0 { fail rt.type_error("Assignment to constant variable.") }
             rt.define_flags(obj, key, x, d.flags & 7)
         }
         return

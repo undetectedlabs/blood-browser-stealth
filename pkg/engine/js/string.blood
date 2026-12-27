@@ -103,7 +103,7 @@ priv fn string_static(mut rt: Runtime, id: u32, a: Args) -> Value fails { Throw 
             if id == 1 { b.push_unit(rt.to_uint32(v)? & 65535) }
             else {
                 let x = rt.to_number(v)?
-                if x < 0.0 || x > 1114111.0 || x.trunc() != x { fail rt.range_error("Invalid code point") }
+                if x < 0.0 || x > 1114111.0 || x.trunc() != x { fail rt.range_error("Invalid code point ${rt.to_text(v)?}") }
                 b.push_code_point(x.to_u32())
             }
         }
@@ -208,7 +208,7 @@ priv fn string_pad(mut rt: Runtime, id: u32, s: Value, count: Value, pad: Value)
     let fill = s
     if id == 21 {
         let times = rt.to_integer(count)?
-        if times < 0.0 || times == js.num.INF { fail rt.range_error("Invalid repeat count") }
+        if times < 0.0 || times == js.num.INF { fail rt.range_error("Invalid count value: ${rt.to_text(count)?}") }
         if times == 0.0 || len == 0 { return EMPTY_STRING }
         if times > MAX_STRING.to_f64() { fail rt.range_error("Invalid string length") }
         n = len * times.to_u64()
@@ -288,7 +288,7 @@ priv fn unicode_map(mut rt: Runtime, id: u32, s: Value, arg: Value) -> Value fai
     let opt = if id == 18 {
         if arg.is_undefined() { "NFC" } else { rt.to_text(arg)? }
     } else if (id == 25 || id == 26) && arg.is_string() { rt.to_utf8(arg) } else { "" }
-    if id == 18 && opt != "NFC" && opt != "NFD" && opt != "NFKC" && opt != "NFKD" { fail rt.range_error("Invalid normalization form") }
+    if id == 18 && opt != "NFC" && opt != "NFD" && opt != "NFKC" && opt != "NFKD" { fail rt.range_error("The normalization form should be one of NFC, NFD, NFKC, NFKD.") }
     let c = rt.chars(s)
     let units: Vec<u16> = []
     let i: u32 = 0

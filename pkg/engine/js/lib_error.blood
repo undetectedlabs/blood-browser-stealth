@@ -362,6 +362,9 @@ priv fn receiver_name(mut rt: Runtime, frame: Frame, info: Func) -> str {
         let own = stack_data(mut rt, this, js.sym.NAME)
         return if own.is_string() && rt.str_len(own) != 0 { rt.to_utf8(own) } else { "Function" }
     }
+    constructor_name(mut rt, this)
+}
+priv fn constructor_name(mut rt: Runtime, this: Value) -> str {
     let o = this
     for _i in 0..64 {
         let c = stack_data(mut rt, o, js.sym.CONSTRUCTOR)
@@ -375,13 +378,42 @@ priv fn receiver_name(mut rt: Runtime, frame: Frame, info: Func) -> str {
     "Object"
 }
 
+/// A built-in function in a stack, "" for those V8 leaves out: what makes the error, and what only passes a call on.
+priv fn native_line(mut rt: Runtime, site: NativeSite) -> str {
+    if site.base == NIL { return "[Symbol.hasInstance]" }
+    let f = rt.stack[site.base - 2]
+    if rt.class_of(f) != CLASS_NATIVE { return "" }
+    let name = rt.to_utf8(rt.hidden(f, 1))
+    if name is "" | "eval" | "call" | "apply" | "construct" | "captureStackTrace" || name.ends_with("Error") { return "" }
+    if site.construct { return "new $name" }
+    if name.starts_with("get ") || name.starts_with("set ") || name.starts_with("[") { return name }
+    let this = rt.stack[site.base - 1]
+    let owner = if this.is_string() { "String" } else if this.is_number() { "Number" } else if this.is_bool() { "Boolean" } else if this.is_bigint() { "BigInt" } else if this.is_symbol() { "Symbol" }
+        else if !this.is_object() || this == rt.global() || rt.class_of(this) == CLASS_GLOBAL { "" }
+        else if rt.class_of(this) == CLASS_PROXY { "Object" }
+        else if rt.is_callable(this) { if rt.is_constructor(this) { let n = stack_data(mut rt, this, js.sym.NAME); if n.is_string() { rt.to_utf8(n) } else { "Function" } } else { "" } }
+        else {
+            let tag = stack_data(mut rt, this, js.sym.AT_TO_STRING_TAG)
+            if tag.is_string() { rt.to_utf8(tag) } else { constructor_name(mut rt, this) }
+        }
+    if owner == "" { name } else { "$owner.$name" }
+}
+
 priv fn stack_text(mut rt: Runtime, e: Value, skip: Value) -> Value {
     let text = rt.error_summary(e)
     let key = rt.key("stackTraceLimit")
     let limit = stack_data(mut rt, rt.proto(F_STACK_ERROR), key)
     let left = if limit.is_number() { std.num.min(limit.as_num().to_u32(), 256) } else { 10 }
     let skipping = rt.is_callable(skip)
+    let natives = rt.natives.len()
     for i in 0..rt.frames.len() {
+        while !skipping && natives > 0 && rt.natives[natives - 1].frames.to_u64() == rt.frames.len() - i {
+            natives -= 1
+            let line = native_line(mut rt, rt.natives[natives])
+            if line == "" || left == 0 { continue }
+            text.push("\n    at $line (<anonymous>)")
+            left -= 1
+        }
         if left == 0 || text.len() > 1048576 { break }
         let frame = rt.frames[rt.frames.len() - 1 - i]
         let func = rt.stack[frame.base + 3]

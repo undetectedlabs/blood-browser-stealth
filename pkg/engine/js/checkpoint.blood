@@ -21,6 +21,7 @@ pub fn copy_checkpoint(move source: Runtime, move h: web.Host, mut originals: Ve
     rt.base = source.base
     rt.pc = source.pc
     rt.frames = source.frames.clone()
+    rt.natives = source.natives.clone()
     rt.code = source.code.clone()
     rt.call_positions = source.call_positions.clone()
     rt.sites = source.sites.clone()

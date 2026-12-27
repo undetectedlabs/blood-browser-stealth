@@ -203,7 +203,7 @@ priv fn private_access(mut rt: Runtime, obj: Value, k: Key, write: bool, value: 
 priv fn default_ctor(mut rt: Runtime, a: Args) -> Value fails { Throw } {
     let f = rt.callee(a)
     let target = rt.new_target
-    if target.is_undefined() { fail rt.type_error("Class constructor requires new") }
+    if target.is_undefined() { fail rt.type_error("Class constructor ${rt.to_text(rt.get(f, js.sym.NAME)?)?} cannot be invoked without 'new'") }
     let parent = rt.hidden(f, 2)
     let obj = if parent.is_undefined() {
         let p = rt.proto_from_new_target(P_OBJECT)?

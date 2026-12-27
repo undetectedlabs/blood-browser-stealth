@@ -48,10 +48,10 @@ priv fn reflect_call(mut rt: Runtime, id: u32, a: Args) -> Value fails { Throw }
         }
         return UNDEFINED
     }
-    if !x.is_object() { fail rt.type_error("Target must be an object") }
+    if !x.is_object() { fail rt.type_error(if id <= 1 { "Cannot create proxy with a non-object as target or handler" } else { "Target must be an object" }) }
     if id <= 1 {
         if id == 0 && rt.new_target.is_undefined() { fail rt.type_error("Proxy requires new") }
-        if !y.is_object() { fail rt.type_error("Handler must be an object") }
+        if !y.is_object() { fail rt.type_error("Cannot create proxy with a non-object as target or handler") }
         let p = rt.new_object_with(NULL, CLASS_PROXY, 3)
         rt.set_hidden(p, 0, x)
         rt.set_hidden(p, 1, y)

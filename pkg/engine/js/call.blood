@@ -348,7 +348,7 @@ priv fn native_window(mut rt: Runtime, f: Value, base: u32, argc: u32, target: V
             fail rt.range_error("Maximum call stack size exceeded")
         }
         if target.is_object() {
-            if !rt.is_constructor(f) { fail rt.type_error("Not a constructor") }
+            if !rt.is_constructor(f) { fail rt.type_error("${callee_text(mut rt, true)} is not a constructor") }
             rt.stack[base - 1] = UNDEFINED
         }
         rt.depth += 1
@@ -368,7 +368,11 @@ priv fn native_window(mut rt: Runtime, f: Value, base: u32, argc: u32, target: V
     let dispatch = rt.mods[raw & 4095].f
     let protect = raw & (2u64 << 36) == 0
     if protect { rt.no_gc += 1 }
+    // DOM functions have no line of their own in V8's stacks.
+    let told = (raw & 4095).to_u32() < rt.core_mods
+    if told { rt.natives.push(NativeSite { frames: rt.frames.len().to_u32(), base, construct: rt.new_target.is_object() }) }
     let ok = dispatch(mut rt, (raw >> 12).to_u32() & 65535, base, argc)
+    if told { let _ = try rt.natives.pop() }
     if protect { rt.no_gc -= 1 }
     if rt.worlds && (raw & 4095).to_u32() >= rt.core_mods {
         // Page state may hold a value another world stored there.

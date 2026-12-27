@@ -66,14 +66,14 @@ pub fn to_big(mut rt: Runtime, v: Value, allow_number: bool) -> Value fails { Th
     if x.is_bool() { return if x == TRUE { rt.new_bigint(false, [1]) } else { rt.new_bigint(false, []) } }
     if x.is_string() {
         let b = numeric_bytes(mut rt, x)
-        let .Some(n) = js.big.from_text(b) else { fail rt.syntax_error("Invalid BigInt") }
+        let .Some(n) = js.big.from_text(b) else { fail rt.syntax_error("Cannot convert ${rt.to_text(x)?} to a BigInt") }
         return store_big(mut rt, n)
     }
     if x.is_number() && allow_number {
-        let .Some(n) = js.big.from_f64(x.as_num()) else { fail rt.range_error("BigInt requires an integer") }
+        let .Some(n) = js.big.from_f64(x.as_num()) else { fail rt.range_error("The number ${rt.to_text(x)?} cannot be converted to a BigInt because it is not an integer") }
         return store_big(mut rt, n)
     }
-    fail rt.type_error("Cannot convert to BigInt")
+    fail rt.type_error("Cannot convert ${if x.is_object() || x.is_symbol() { "value" } else { rt.to_text(x)? }} to a BigInt")
 }
 
 priv fn describe_symbol(mut rt: Runtime, v: Value) -> Value fails { Throw } {
@@ -116,7 +116,7 @@ priv fn big_symbol_call(mut rt: Runtime, id: u32, a: Args) -> Value fails { Thro
         return rt.registered_symbol(name)
     }
     if id == 32 {
-        if !arg.is_symbol() { fail rt.type_error("Not a Symbol") }
+        if !arg.is_symbol() { fail rt.type_error("${rt.to_text(arg)?} is not a symbol") }
         return if rt.symbol_registry.contains(arg) { rt.val(arg.ix() + 1) } else { UNDEFINED }
     }
     let v = if rt.class_of(receiver) == CLASS_SYMBOL { rt.hidden(receiver, 0) } else { receiver }

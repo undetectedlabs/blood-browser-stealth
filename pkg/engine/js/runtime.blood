@@ -143,6 +143,10 @@ pub struct Frame {
     pub first_site: u32
 }
 
+/// A built-in at work, for stacks: how many script frames were under it, and where its arguments are (`Args.base`).
+@derive(Copy)
+pub struct NativeSite { pub frames: u32, pub base: u32, pub construct: bool }
+
 pub const FRAME_ENTRY: u32 = 1
 pub const FRAME_CONSTRUCT: u32 = 2
 /// Nesting that `JSON` and `structuredClone` follow.
@@ -173,6 +177,7 @@ pub linear struct Runtime {
     pub base: u32
     pub pc: u32
     pub frames: Vec<Frame>
+    pub natives: Vec<NativeSite> = []
     pub code: Vec<u32>
     pub call_positions: Vec<(u32, u32)> = []
     pub sites: Vec<Site> = []

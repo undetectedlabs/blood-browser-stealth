@@ -45,19 +45,23 @@ priv fn binary_slow(mut rt: Runtime, op: u32, a: Value, b: Value) -> Value fails
     if op == 12 || op == 13 { return Value.bool(rt.loose_eq(a, b)? == (op == 12)) }
     if op == 14 || op == 15 { return Value.bool(rt.strict_eq(a, b) == (op == 14)) }
     if op == 20 {
-        if !b.is_object() { fail rt.type_error("Right-hand side of in is not an object") }
+        if !b.is_object() { fail rt.type_error("Cannot use 'in' operator to search for '${if a.is_symbol() { "Symbol()" } else { rt.to_text(a)? }}' in ${rt.to_text(b)?}") }
         let k = rt.to_key(a)?
         return Value.bool(rt.has(b, k)?)
     }
     if op == 21 {
-        if !b.is_object() { fail rt.type_error("Right-hand side of instanceof is not an object") }
+        if !b.is_object() { fail rt.type_error("Right-hand side of 'instanceof' is not an object") }
         let f = rt.get_method(b, js.sym.AT_HAS_INSTANCE)?
-        if rt.class_of(f) == CLASS_NATIVE && quick_number(rt, f) == Q_HAS_INSTANCE { return ordinary_instance(mut rt, b, a)? }
+        if rt.class_of(f) == CLASS_NATIVE && quick_number(rt, f) == Q_HAS_INSTANCE {
+            rt.natives.push(NativeSite { frames: rt.frames.len().to_u32(), base: NIL, construct: false })
+            defer { let _ = try rt.natives.pop() }
+            return ordinary_instance(mut rt, b, a)?
+        }
         if !f.is_undefined() {
             let v = rt.call(f, b, [a])?
             return Value.bool(rt.truthy(v))
         }
-        if !rt.is_callable(b) { fail rt.type_error("Not callable") }
+        if !rt.is_callable(b) { fail rt.type_error("Right-hand side of 'instanceof' is not callable") }
         return ordinary_instance(mut rt, b, a)?
     }
     if op > 0 && op < 12 {
@@ -94,7 +98,7 @@ priv fn ordinary_instance(mut rt: Runtime, ctor: Value, x: Value) -> Value fails
         return binary_slow(mut rt, 21, x, target)?
     }
     let p = rt.get(ctor, js.sym.PROTOTYPE)?
-    if !p.is_object() { fail rt.type_error("Non-object prototype in instanceof") }
+    if !p.is_object() { fail rt.type_error("Function has non-object prototype '${value_text(mut rt, p)}' in instanceof check") }
     let at = x
     while at.is_object() {
         at = rt.proto_of(at.ix())?

@@ -115,7 +115,7 @@ priv fn builtin(mut rt: Runtime, id: u32, a: Args) -> Value fails { Throw } {
         let .Some(d) = rt.get_own(o.ix(), k)? else { return FALSE }
         return Value.bool(id == 3 || d.flags & ENUMERABLE != 0)
     }
-    if (id == 15 || id == 16) && !x.is_object() { fail rt.type_error("Expected object") }
+    if (id == 15 || id == 16) && !x.is_object() { fail rt.type_error(if id == 15 { "Object.defineProperty called on non-object" } else { "Object.defineProperties called on non-object" }) }
     let o = rt.to_object(if id < 10 { this } else { x })?
     match id {
         1 => o
@@ -136,7 +136,7 @@ priv fn builtin(mut rt: Runtime, id: u32, a: Args) -> Value fails { Throw } {
                 fail rt.type_error("Invalid prototype")
             }
             let obj = if id == 8 { this } else { x }
-            if obj.is_object() && !rt.set_proto_of(obj.ix(), proto)? { fail rt.type_error("Cannot change prototype") }
+            if obj.is_object() && !rt.set_proto_of(obj.ix(), proto)? { fail rt.type_error(if rt.is_extensible(obj.ix())? { "Cyclic __proto__ value" } else { "${value_text(mut rt, obj)} is not extensible" }) }
             if id == 8 { UNDEFINED } else { x }
         }
         11 | 17 => {
@@ -287,7 +287,9 @@ priv fn integrity(mut rt: Runtime, id: u32, o: Value) -> Value fails { Throw } {
 }
 
 priv fn function_builtin(mut rt: Runtime, id: u32, a: Args, this: Value, x: Value, y: Value) -> Value fails { Throw } {
-    if id >= 33 && id <= 36 && !rt.is_callable(this) { fail rt.type_error("Not callable") }
+    if id >= 33 && id <= 36 && !rt.is_callable(this) {
+        fail rt.type_error(match id { 36 => "Function.prototype.toString requires that 'this' be a Function", 35 => "Bind must be called on a function", _ => "Function.prototype.${if id == 33 { "call" } else { "apply" }} was called on ${value_text(mut rt, this)}, which is a ${rt.to_utf8(rt.type_of(this))} and not a function" })
+    }
     match id {
         32 => dynamic_function(mut rt, P_FUNCTION, a)?
         33 => {
@@ -335,15 +337,16 @@ priv fn function_builtin(mut rt: Runtime, id: u32, a: Args, this: Value, x: Valu
                 return rt.str_wtf8(text)
             }
             let name = if rt.class_of(this) == CLASS_NATIVE { rt.to_utf8(rt.hidden(this, 1)) } else { "" }
+            // As V8 writes them, with the `get ` of an accessor and the brackets of a symbol.
             for c in name.chars() {
-                if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_') {
+                if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c is '_' | ' ' | '[' | ']' | '.') {
                     return rt.str("function () { [native code] }")
                 }
             }
             rt.str("function $name() { [native code] }")
         }
         37 => ordinary_instance(mut rt, this, x)?
-        38 => { fail rt.type_error("Restricted function property") }
+        38 => { fail rt.type_error("'caller', 'callee', and 'arguments' properties may not be accessed on strict mode functions or the arguments objects for calls to them") }
         40 => {
             let value = Value.bool(rt.truthy(x))
             if rt.new_target.is_undefined() { return value }

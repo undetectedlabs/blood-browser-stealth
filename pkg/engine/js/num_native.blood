@@ -55,7 +55,7 @@ priv fn numeric_dispatch(mut rt: Runtime, id: u32, base: u32, argc: u32) -> bool
 priv fn radix_arg(mut rt: Runtime, v: Value) -> u32 fails { Throw } {
     if v.is_undefined() { return 10 }
     let n = rt.to_integer(v)?
-    if n < 2.0 || n > 36.0 { fail rt.range_error("Radix must be between 2 and 36") }
+    if n < 2.0 || n > 36.0 { fail rt.range_error("toString() radix argument must be between 2 and 36") }
     n.to_u32()
 }
 
@@ -116,7 +116,9 @@ priv fn numeric_call(mut rt: Runtime, id: u32, a: Args) -> Value fails { Throw }
     if id == 6 || (id == 4 && arg.is_undefined()) { return rt.number_to_string(v) }
     let n = rt.to_integer(arg)?
     if id != 3 && !x.is_finite() { return rt.number_to_string(v) }
-    if n < 0.0 || n > 100.0 || (id == 4 && n == 0.0) { fail rt.range_error("Invalid digit count") }
+    if n < 0.0 || n > 100.0 || (id == 4 && n == 0.0) {
+        fail rt.range_error(match id { 3 => "toFixed() digits argument must be between 0 and 100", 4 => "toPrecision() argument must be between 1 and 100", _ => "toExponential() argument must be between 0 and 100" })
+    }
     let text = match id {
         3 => js.num.to_fixed(x, n.to_u64())
         4 => js.num.to_precision(x, n.to_u64())

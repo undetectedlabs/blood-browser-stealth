@@ -15,6 +15,9 @@ priv struct ResourceClock {
     opaque: bool = true
     bytes: u64 = 0
     encoded: Option<u64> = .None
+    /// Domain lookup from and to, connection from and to, the handshake's start and the request's. Without news of the
+    /// network, and on a connection that was there already, the first five are the start of it all.
+    phases: Option<[f64; 6]> = .None
 }
 priv struct ResourceBuffer {
     loading: Map<u64, ResourceClock> = Map.new()
@@ -76,6 +79,18 @@ priv fn timing_start(mut h: Host, id: u64, move clock: ResourceClock) {
     if clock.initiator == "navigation" { h.platform.realm.timing.nav = clock.clone() }
     h.platform.realm.timing.loading.insert(id, move clock)
 }
+/// How long a compressed body was on the wire.
+priv fn timing_encoded(mut h: Host, id: u64, bytes: u64) {
+    let .Some(p) = h.loads.get_view(id) else { return }
+    let doc = p.doc
+    let old = h.at
+    h.enter(doc)
+    defer { h.enter(old) }
+    let .Some(rec) = h.platform.realm.timing.loading.remove(id) else { return }
+    let clock = rec.clone()
+    if !clock.opaque && clock.encoded.is_none() { clock.encoded = .Some(bytes) }
+    h.platform.realm.timing.loading.insert(id, move clock)
+}
 priv fn timing_event(mut h: Host, id: u64, doc: u32, event: net.Event) {
     if !h.o.scripts { return }
     let old = h.at
@@ -97,6 +112,13 @@ priv fn timing_event(mut h: Host, id: u64, doc: u32, event: net.Event) {
             clock.protocol = head.protocol.clone()
             clock.status = head.status
             clock.redirected = head.redirected
+            if !head.timing.is_empty() {
+                let t: view net.TransferClock = head.timing[0]
+                let all: [f64; 6] = [clock.start; 6]
+                let marks: [u64; 6] = [t.opening, t.resolved, t.resolved, t.ready, t.connected, t.sent]
+                for i in 0u64..6u64 { if i == 5 || !t.reused { all[i] = std.f64.max(clock.start, std.f64.min(clock.response, clock_ms(h, marks[i]))) } }
+                clock.phases = .Some(all)
+            }
             // A cross-origin resource needs an explicit Timing-Allow-Origin.
             // Never expose headers to an opaque document or from an opaque response.
             if !h.view.opaque_origin {
@@ -168,18 +190,26 @@ pub fn Performance_set_resource_timing_buffer_size(mut rt: js.Runtime, size: u32
 }
 pub fn PerformanceResourceTiming_initiator_type(rt: js.Runtime, this: Handle) -> str { rt.host.slots.performance_entry.at[this.ix].clock.initiator.clone() }
 pub fn PerformanceResourceTiming_next_hop_protocol(rt: js.Runtime, this: Handle) -> str { rt.host.slots.performance_entry.at[this.ix].clock.protocol.clone() }
-// The loader reports one start for a fetch, not individual DNS and
-// connection milestones. Collapse these phases to fetchStart for visible
-// responses; don't disclose a connection timeline for opaque entries.
+// Don't disclose a connection timeline for opaque entries.
 priv fn resource_start(rt: js.Runtime, this: Handle) -> f64 {
     let c: view ResourceClock = rt.host.slots.performance_entry.at[this.ix].clock
     if c.opaque { 0.0 } else { c.start }
 }
-pub fn PerformanceResourceTiming_domain_lookup_start(rt: js.Runtime, this: Handle) -> f64 { resource_start(rt,this) }
-pub fn PerformanceResourceTiming_domain_lookup_end(rt: js.Runtime, this: Handle) -> f64 { resource_start(rt,this) }
-pub fn PerformanceResourceTiming_connect_start(rt: js.Runtime, this: Handle) -> f64 { resource_start(rt,this) }
-pub fn PerformanceResourceTiming_connect_end(rt: js.Runtime, this: Handle) -> f64 { resource_start(rt,this) }
-pub fn PerformanceResourceTiming_request_start(rt: js.Runtime, this: Handle) -> f64 { resource_start(rt,this) }
+/// One of `ResourceClock.phases`.
+priv fn resource_phase(rt: js.Runtime, this: Handle, i: u64) -> f64 {
+    let c: view ResourceClock = rt.host.slots.performance_entry.at[this.ix].clock
+    if !c.opaque && c.phases is .Some(p) { p[i] } else { resource_start(rt, this) }
+}
+priv fn navigation_phase(rt: js.Runtime, i: u64) -> u64 {
+    let c: view ResourceClock = rt.host.platform.realm.timing.nav
+    epoch_time(rt, if c.phases is .Some(p) { p[i] } else { c.start })
+}
+priv fn clock_ms(h: Host, at: u64) -> f64 { let from = performance_epoch(h); if at <= from { 0.0 } else { ((at - from) / 100_000).to_f64() / 10.0 } }
+pub fn PerformanceResourceTiming_domain_lookup_start(rt: js.Runtime, this: Handle) -> f64 { resource_phase(rt,this,0) }
+pub fn PerformanceResourceTiming_domain_lookup_end(rt: js.Runtime, this: Handle) -> f64 { resource_phase(rt,this,1) }
+pub fn PerformanceResourceTiming_connect_start(rt: js.Runtime, this: Handle) -> f64 { resource_phase(rt,this,2) }
+pub fn PerformanceResourceTiming_connect_end(rt: js.Runtime, this: Handle) -> f64 { resource_phase(rt,this,3) }
+pub fn PerformanceResourceTiming_request_start(rt: js.Runtime, this: Handle) -> f64 { resource_phase(rt,this,5) }
 // No service worker, redirect-hop timestamps or TLS handshake timing
 // are available to the page loader. Unavailable timestamps are zero.
 pub fn PerformanceResourceTiming_worker_start() -> f64 { 0.0 }
@@ -225,8 +255,7 @@ pub fn PerformanceTiming_response_start(rt: js.Runtime) -> u64 { epoch_time(rt, 
 pub fn PerformanceTiming_response_end(rt: js.Runtime) -> u64 { epoch_time(rt, rt.host.platform.realm.timing.nav.finish) }
 
 /// The I/O protocol only reports whether a redirect occurred, not the
-/// complete chain. Suppress unreported network sub-phases rather than
-/// manufacturing precise DNS or TLS timestamps.
+/// complete chain.
 pub fn PerformanceNavigation_redirect_count(rt: js.Runtime) -> u16 {
     if rt.host.platform.realm.timing.nav.redirected { 1 } else { 0 }
 }
@@ -244,12 +273,12 @@ pub fn PerformanceTiming_unload_event_start(rt: js.Runtime) -> u64 { 0 }
 pub fn PerformanceTiming_unload_event_end(rt: js.Runtime) -> u64 { 0 }
 pub fn PerformanceTiming_redirect_start(rt: js.Runtime) -> u64 { 0 }
 pub fn PerformanceTiming_redirect_end(rt: js.Runtime) -> u64 { 0 }
-pub fn PerformanceTiming_domain_lookup_start(rt: js.Runtime) -> u64 { 0 }
-pub fn PerformanceTiming_domain_lookup_end(rt: js.Runtime) -> u64 { 0 }
-pub fn PerformanceTiming_connect_start(rt: js.Runtime) -> u64 { 0 }
-pub fn PerformanceTiming_connect_end(rt: js.Runtime) -> u64 { 0 }
-pub fn PerformanceTiming_secure_connection_start(rt: js.Runtime) -> u64 { 0 }
-pub fn PerformanceTiming_request_start(rt: js.Runtime) -> u64 { 0 }
+pub fn PerformanceTiming_domain_lookup_start(rt: js.Runtime) -> u64 { navigation_phase(rt, 0) }
+pub fn PerformanceTiming_domain_lookup_end(rt: js.Runtime) -> u64 { navigation_phase(rt, 1) }
+pub fn PerformanceTiming_connect_start(rt: js.Runtime) -> u64 { navigation_phase(rt, 2) }
+pub fn PerformanceTiming_connect_end(rt: js.Runtime) -> u64 { navigation_phase(rt, 3) }
+pub fn PerformanceTiming_secure_connection_start(rt: js.Runtime) -> u64 { if rt.host.platform.realm.timing.nav.url.starts_with("https:") { navigation_phase(rt, 4) } else { 0 } }
+pub fn PerformanceTiming_request_start(rt: js.Runtime) -> u64 { navigation_phase(rt, 5) }
 pub fn PerformanceTiming_dom_content_loaded_event_start(rt: js.Runtime) -> u64 { epoch_time(rt,rt.host.platform.realm.timing.content_start) }
 pub fn PerformanceTiming_dom_content_loaded_event_end(rt: js.Runtime) -> u64 { epoch_time(rt,rt.host.platform.realm.timing.content_end) }
 pub fn PerformanceTiming_load_event_end(rt: js.Runtime) -> u64 { epoch_time(rt,rt.host.platform.realm.timing.load_end) }

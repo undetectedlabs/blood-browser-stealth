@@ -40,8 +40,8 @@ pub fn PerformanceEntry_to_json(mut rt: js.Runtime, this: Handle) -> js.Value {
         win_text(mut rt, o, "nextHopProtocol", PerformanceResourceTiming_next_hop_protocol(rt, this))
         let times: Vec<(str, f64)> = [
             ("workerStart", 0.0), ("redirectStart", 0.0), ("redirectEnd", 0.0), ("fetchStart", PerformanceResourceTiming_fetch_start(rt, this))
-            ("domainLookupStart", resource_start(rt, this)), ("domainLookupEnd", resource_start(rt, this)), ("connectStart", resource_start(rt, this)), ("connectEnd", resource_start(rt, this))
-            ("secureConnectionStart", PerformanceResourceTiming_secure_connection_start(rt, this)), ("requestStart", resource_start(rt, this))
+            ("domainLookupStart", resource_phase(rt, this, 0)), ("domainLookupEnd", resource_phase(rt, this, 1)), ("connectStart", resource_phase(rt, this, 2)), ("connectEnd", resource_phase(rt, this, 3))
+            ("secureConnectionStart", PerformanceResourceTiming_secure_connection_start(rt, this)), ("requestStart", resource_phase(rt, this, 5))
             ("firstInterimResponseStart", 0.0), ("finalResponseHeadersStart", PerformanceResourceTiming_final_response_headers_start(rt, this))
             ("responseStart", PerformanceResourceTiming_response_start(rt, this)), ("responseEnd", PerformanceResourceTiming_response_end(rt, this))
             ("transferSize", PerformanceResourceTiming_transfer_size(rt, this).to_f64()), ("encodedBodySize", PerformanceResourceTiming_encoded_body_size(rt, this).to_f64())

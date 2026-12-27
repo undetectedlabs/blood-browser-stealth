@@ -39,3 +39,40 @@ test "opaque and cross-origin resources do not expose server timing metrics" {
     }
     assert win_eval(mut rt, "performance.getEntriesByType('resource').map(e=>e.serverTiming.length).join(',')==='1,0,0'")? == js.TRUE
 }
+
+test "connection times come from the network, in order, and collapse on a connection that was there" {
+    let rt = js.Runtime.new()?
+    defer rt.close()
+    install_bindings(mut rt, false)
+    rt.host.doc.url = "https://a.test/p"
+    rt.host.o.scripts = true
+    let ids = [rt.host.fetch(net.Request { url: "https://a.test/new", dest: .Fetch }, 0, 0), rt.host.fetch(net.Request { url: "https://a.test/old", dest: .Fetch }, 0, 0)]
+    let ms: u64 = 1_000_000
+    let t0 = performance_epoch(rt.host) - 1000 * ms
+    rt.host.platform.realm.epoch = t0
+    for i in 0u64..2u64 {
+        rt.host.on_event(.Head { id: ids[i], head: net.Head { status: 200, status_text: "OK", protocol: "h2", redirected: false, url: "https://a.test/x", headers: [], timing: [net.TransferClock {
+            queued: t0, opening: t0 + 100 * ms, resolved: t0 + 120 * ms, connected: t0 + 150 * ms, ready: t0 + 210 * ms, sent: t0 + 220 * ms, received: t0 + 400 * ms
+            group: 0, socket: 0, rank: 0, parallel: 0, reused: i == 1, resumed: false, cross: false, hops: 0 }] } })
+        rt.host.on_event(.Done { id: ids[i], bytes: [] })
+    }
+    let v = win_eval(mut rt, """
+        ['new','old'].map(n=>{ const e=performance.getEntriesByName('https://a.test/'+n)[0], f=e.fetchStart, j=e.toJSON();
+          return ['domainLookupStart','domainLookupEnd','connectStart','secureConnectionStart','connectEnd','requestStart'].map(k=>j[k]===e[k] && (e[k]===f?'start':Math.round(e[k]))) }).join('|')
+        """)?
+    assert rt.to_utf8(v) == "100,120,120,150,210,220|start,start,start,start,start,220"
+}
+
+test "a compressed body without a length has the size it had on the wire" {
+    let rt = js.Runtime.new()?
+    defer rt.close()
+    install_bindings(mut rt, false)
+    rt.host.doc.url = "https://a.test/p"
+    rt.host.o.scripts = true
+    let id = rt.host.fetch(net.Request { url: "https://a.test/z", dest: .Fetch }, 0, 0)
+    rt.host.on_event(.Head { id, head: net.Head { status: 200, status_text: "OK", protocol: "h2", redirected: false, url: "https://a.test/z", headers: [net.Header { name: "content-encoding", value: "br" }] } })
+    rt.host.on_event(.EncodedSize { id, bytes: 40 })
+    rt.host.on_event(.Done { id, bytes: Vec.filled<u8>(500, 65) })
+    let v = win_eval(mut rt, "var e=performance.getEntriesByName('https://a.test/z')[0]; [e.encodedBodySize,e.decodedBodySize,e.transferSize].join()")?
+    assert rt.to_utf8(v) == "40,500,340"
+}

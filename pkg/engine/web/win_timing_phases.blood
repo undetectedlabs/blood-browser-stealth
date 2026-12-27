@@ -21,9 +21,8 @@ priv fn timing_allowed(head: net.Head, origin: str) -> bool {
     false
 }
 
-/// The network layer doesn't report the handshake: it took no time, for a page that may know there was one.
 pub fn PerformanceResourceTiming_secure_connection_start(rt: js.Runtime, this: Handle) -> f64 {
-    if rt.host.slots.performance_entry.at[this.ix].name.starts_with("https:") { resource_start(rt, this) } else { 0.0 }
+    if rt.host.slots.performance_entry.at[this.ix].name.starts_with("https:") { resource_phase(rt, this, 4) } else { 0.0 }
 }
 pub fn PerformanceResourceTiming_delivery_type(rt: js.Runtime, this: Handle) -> str {
     if rt.host.slots.performance_entry.at[this.ix].clock.protocol == "cache" { "cache" } else { "" }

@@ -58,12 +58,10 @@ pub fn Io.dispatch(mut io: Io, g: u32)
         if pick != NONE {
             io.groups[gi].waiting.remove(best) ?? 0
             io.jobs[j.to_u64()].conn = pick
-            if io.config.trace_transport {
-                io.jobs[j.to_u64()].sent_ns = io.now
-                io.jobs[j.to_u64()].reused = io.conns[pick].dispatched
-                io.jobs[j.to_u64()].parallel = io.conns[pick].streams.len()
-                io.conns[pick].dispatched = true
-            }
+            io.jobs[j.to_u64()].sent_ns = io.now
+            io.jobs[j.to_u64()].reused = io.conns[pick].dispatched
+            io.jobs[j.to_u64()].parallel = io.conns[pick].streams.len()
+            io.conns[pick].dispatched = true
             if io.conns[pick.to_u64()].h2.is_empty() { io.h1_send(pick, j) } else if !io.h2_send(pick, j) {
                 // The server takes no more streams for now. A finished one brings us back here.
                 io.jobs[j.to_u64()].conn = NONE

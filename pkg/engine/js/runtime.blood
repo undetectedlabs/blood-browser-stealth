@@ -249,7 +249,7 @@ pub linear struct Runtime {
     priv sifted_from: u64 = 0
     priv sifted_to: u64 = 0
     pub free_lists: Vec<u32>
-    pub runs: Vec<u64>
+    pub runs: Vec<Vec<u64>>
     pub latin: Vec<u8>
     pub wide: Vec<u16>
     /// Contents of array buffers.
@@ -289,6 +289,10 @@ pub linear struct Runtime {
     /// A young collection under pressure retained the suspended native's
     /// older garbage. Revisit it at the next unrestricted safepoint.
     priv full_due: bool = false
+    /// `live_bytes` after the last full collection.
+    priv full_live: u64 = 0
+    /// Bytes of the heap that were free after the last collection.
+    priv spare: u64 = 0
     pub debt: u64
     pub gc_at: u64
     pub gc_min: u64

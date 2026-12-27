@@ -86,6 +86,8 @@ pub fn Runtime.trade(mut a: Runtime, mut b: Runtime) {
     swap(mut a.gc_stress, mut b.gc_stress)
     swap(mut a.gc_due, mut b.gc_due)
     swap(mut a.full_due, mut b.full_due)
+    swap(mut a.full_live, mut b.full_live)
+    swap(mut a.spare, mut b.spare)
     swap(mut a.debt, mut b.debt)
     swap(mut a.gc_at, mut b.gc_at)
     swap(mut a.gc_min, mut b.gc_min)

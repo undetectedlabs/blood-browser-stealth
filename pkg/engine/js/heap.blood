@@ -61,6 +61,12 @@ pub const HF_FIXED_LENGTH: u64 = 0x4000_0000_0000
 
 const REGION: u32 = 32768
 const SMALL_LISTS: u32 = 33
+const RUN_BINS: u64 = 11
+
+/// Free runs are kept by length, so that a long list doesn't have to look through thousands of short ones and grow the heap: a bin for each
+/// power of two from 64 words on.
+@inline
+priv fn run_bin(words: u32) -> u64 { std.num.clamp(63 - (words.to_u64() | 64).leading_zeros(), 6u64, 16u64) - 6 }
 
 @inline(always)
 priv fn head(kind: u8, low: u32, words: u32) -> u64 {
@@ -114,24 +120,26 @@ pub fn Runtime.alloc_slow(mut rt: Runtime, words: u32) -> u32 {
             return at
         }
     }
-    // The newest free runs, a few of them; the rest wait for smaller requests.
-    let n = rt.runs.len()
-    for back in 0u64..std.num.min(n, 8) {
-        let i = n - 1 - back
-        let run = rt.runs[i]
-        let len = (run >> 32).to_u32()
-        if len >= words {
-            let at = run.to_u32()
-            let _ = try rt.runs.swap_remove(i)
-            hand_out(mut rt, at, at + len)
-            if words >= 1024 {
-                rt.retire(at + words, at + len)
+    // A few of the newest free runs of about that length, then any longer one.
+    for k in run_bin(words)..RUN_BINS {
+        let n = rt.runs[k].len()
+        for back in 0u64..std.num.min(n, 8) {
+            let i = n - 1 - back
+            let run = rt.runs[k][i]
+            let len = (run >> 32).to_u32()
+            if len >= words {
+                let at = run.to_u32()
+                let _ = try rt.runs[k].swap_remove(i)
+                hand_out(mut rt, at, at + len)
+                if words >= 1024 {
+                    rt.retire(at + words, at + len)
+                    return at
+                }
+                rt.retire(rt.bump, rt.bump_end)
+                rt.bump = at + words
+                rt.bump_end = at + len
                 return at
             }
-            rt.retire(rt.bump, rt.bump_end)
-            rt.bump = at + words
-            rt.bump_end = at + len
-            return at
         }
     }
     let end = rt.heap.len().to_u32()
@@ -151,9 +159,21 @@ pub fn Runtime.alloc_slow(mut rt: Runtime, words: u32) -> u32 {
     rt.bump_end = end + grow
     hand_out(mut rt, end, end + grow)
     rt.charge(grow.to_u64() * 8)
+    // What was free after the last collection doesn't count as debt when it's used again. If that was plenty and is gone, it's garbage by
+    // now; growing by as much as is live each time instead would never end.
+    if !rt.gc_due && none_free(rt) && rt.spare >= std.num.max(rt.gc_min, collectable(rt)) { rt.want_gc() }
     let at = rt.bump
     rt.bump += words
     at
+}
+
+/// What is live without the syntax and tables of scripts. No collection looks at those or frees them, and a page may have a hundred
+/// megabytes of them beside thirty of objects.
+priv fn collectable(rt: Runtime) -> u64 { rt.live_bytes.saturating_sub(rt.metadata_bytes) }
+
+priv fn none_free(rt: Runtime) -> bool {
+    for b in rt.runs { if !b.is_empty() { return false } }
+    true
 }
 
 /// Remember that what lies in `from..to` was allocated under the present `entry`.
@@ -209,7 +229,7 @@ pub fn Runtime.retire(mut rt: Runtime, from: u32, to: u32) {
         rt.free_lists[len / 2] = from
     } else {
         rt.heap[from + 1] = 0
-        rt.runs.push(from.to_u64() | (len.to_u64() << 32))
+        rt.runs[run_bin(len)].push(from.to_u64() | (len.to_u64() << 32))
     }
 }
 
@@ -674,7 +694,7 @@ priv fn collection(mut rt: Runtime, partial: bool) {
     rt.gc_due = false
     rt.sifted_from = if partial { rt.entry.handed } else { 0 }
     rt.sifted_to = rt.handed
-    rt.gc_at = std.num.max(rt.gc_min, rt.live_bytes)
+    rt.gc_at = std.num.max(rt.gc_min, collectable(rt))
     let size = std.perf.rss_bytes() ?? 0
     rt.gc_size = enough(size)
     rt.gc_ns += std.perf.now_ns() - t0
@@ -683,7 +703,9 @@ priv fn collection(mut rt: Runtime, partial: bool) {
     // collection can clear that provisional failure. Never resume the
     // interrupted task: only set_deadline can clear terminated.
     if !partial && rt.full_due && rt.live_bytes <= rt.heap_limit { rt.out_of_memory = false }
-    rt.full_due = partial && heap_pressure(rt)
+    if !partial { rt.full_live = rt.live_bytes }
+    // All that is older counts as live after a partial one, garbage or not. Left at that, it would also let as much new garbage pile up.
+    rt.full_due = partial && (heap_pressure(rt) || rt.live_bytes > rt.full_live + std.num.max(LEFTOVER, rt.full_live / 2))
     if rt.live_bytes > rt.heap_limit { rt.out_of_memory = true }
 }
 
@@ -723,7 +745,7 @@ priv fn mark_roots(mut rt: Runtime) {
 
 priv fn sweep(mut rt: Runtime) {
     for i in 0..rt.free_lists.len() { rt.free_lists[i] = 0 }
-    rt.runs.clear()
+    for i in 0..RUN_BINS { rt.runs[i].clear() }
     rt.live_chars.clear()
     rt.live_wide.clear()
     let at: u32 = 2
@@ -754,7 +776,15 @@ priv fn sweep(mut rt: Runtime) {
         }
         at += n
     }
-    if run != 0 { rt.retire(run, end) }
+    rt.spare = (end.to_u64() - live) * 8
+    if run != 0 {
+        // A collection asked for when the heap had to grow comes a region too late. Give back the free end, or it adds up.
+        let extra = rt.spare.saturating_sub(2 * std.num.max(rt.gc_min, live * 8)) / 16 * 2
+        let cut = std.num.min(extra, (end - run).to_u64())
+        rt.heap.truncate(end.to_u64() - cut)
+        rt.spare -= cut * 8
+        rt.retire(run, end - cut.to_u32())
+    }
     rt.heap[0] = KIND_LIST.to_u64() << 32
     let before = rt.latin.len() + rt.wide.len() * 2
     if before > 1_048_576 || before > rt.heap_limit / 4 { compact_text(mut rt) }

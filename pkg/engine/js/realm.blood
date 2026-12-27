@@ -22,7 +22,7 @@ priv fn uninitialized(move host: web.Host) -> Runtime {
         // array callback can exhaust an 8 MiB stack before reaching RangeError.
         epoch: 1, depth: 0, max_depth: 200, max_stack: 1048576, fuel: 0, deadline_ns: 0, terminated: false, mods: []
         realm: 0, intrinsics: Vec.filled(INTRINSICS.to_u64(), UNDEFINED), realms: []
-        heap: [KIND_LIST.to_u64() << 32, 0], bump: 2, bump_end: 2, free_lists: Vec.filled(33, 0), runs: []
+        heap: [KIND_LIST.to_u64() << 32, 0], bump: 2, bump_end: 2, free_lists: Vec.filled(33, 0), runs: Vec.filled(RUN_BINS, [])
         latin: [], wide: [], buffers: [], free_buffers: [], buffer_bytes: 0
         atoms: Vec.filled(512, 0), atom_count: 0, shapes: [], tables: []
         transitions: Vec.filled(128, Transition { from: 0, to: 0, key: 0, flags: 0 }), transition_count: 0

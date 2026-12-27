@@ -37,3 +37,56 @@ test "a rooted allocation over the budget still prevents later page script execu
     rt.set_deadline(0)
     assert (try rt.eval_script("6*7","blocked")).is_err() && rt.terminated
 }
+
+test "what a partial collection had to leave goes at the next chance, and doesn't put the following collection off" {
+    let rt = Runtime.new()?
+    defer rt.close()
+    rt.collect()
+    let clean = rt.live_bytes
+    // Sixteen megabytes nobody refers to, from before the native. No limit is anywhere near.
+    for _ in 0..10 { let _ = rt.new_array_sized(200000) }
+    rt.no_gc += 1
+    let before = enter(mut rt)
+    rt.collect_young()
+    assert rt.live_bytes > clean + 15_000_000 && !rt.out_of_memory
+    let count = rt.gc_count
+    leave(mut rt,before)
+    rt.safepoint()
+    assert rt.gc_count == count
+    rt.no_gc -= 1
+    rt.safepoint()
+    assert rt.gc_count == count + 1 && rt.live_bytes < clean + 1_000_000
+    // Once is enough.
+    rt.safepoint()
+    assert rt.gc_count == count + 1
+}
+
+test "a script that keeps making garbage reuses its heap instead of growing it with every collection" {
+    let rt = Runtime.new()?
+    defer rt.close()
+    let _ = rt.eval_script("const keep=[];for(let i=0;i<100000;i++)keep.push({a:i,c:[i]});
+        function churn(n){for(let i=0;i<n;i++)({a:[i],b:{i}})}", "keep")?
+    rt.collect()
+    let live = rt.live_bytes
+    // Over a hundred times what is kept, in turns as a page makes it.
+    for _ in 0..60 { let _ = rt.eval_script("churn(100000)", "turn")? }
+    assert rt.gc_count > 10
+    rt.collect()
+    assert rt.live_bytes < live + 1_000_000
+    assert rt.heap.len() * 8 < live * 4
+}
+
+test "room for a long list is found among many short holes before the heap grows" {
+    let rt = Runtime.new()?
+    defer rt.close()
+    // Holes for 400 values and then, newer, thousands for 100, each before a list that stays.
+    for i in 0..22000 {
+        let _ = rt.new_list(if i < 2000 { 400 } else { 100 })
+        let stays = rt.new_array_sized(1)
+        let _ = rt.root(stays)
+    }
+    rt.collect()
+    let before = rt.heap.len()
+    for _ in 0..1900 { let _ = rt.new_list(380) }
+    assert rt.heap.len() == before
+}

@@ -92,6 +92,8 @@ pub fn copy_checkpoint(move source: Runtime, move h: web.Host, mut originals: Ve
     rt.gc_stress = source.gc_stress
     rt.gc_due = source.gc_due
     rt.full_due = source.full_due
+    rt.full_live = source.full_live
+    rt.spare = source.spare
     rt.debt = source.debt
     rt.gc_at = source.gc_at
     rt.gc_min = source.gc_min

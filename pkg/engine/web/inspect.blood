@@ -92,6 +92,8 @@ pub linear struct Tools {
     /// What `navigator` says instead of the truth, "" for that.
     pub agent: str = ""
     pub language: str = ""
+    /// All of `navigator.languages`, when `language` came from an `Accept-Language` header.
+    pub languages: Vec<str> = []
     pub platform: str = ""
     pub client_hints: std.json.Value = .Null
     pub offline: bool = false
@@ -327,6 +329,16 @@ priv fn zone_file(mut p: Page, name: str) -> Option<Vec<u8>> {
         }
     }
     .None
+}
+
+/// `navigator.language` and `languages` as an `Accept-Language` header has them.
+pub fn Tools.accept(mut t: Tools, header: str) {
+    t.languages = []
+    for part in header.split(",") {
+        let tag = part[..part.find(";") ?? part.len()].trim()
+        if tag != "" && tag != "*" { t.languages.push(base.own(tag)) }
+    }
+    t.language = if t.languages.is_empty() { "" } else { t.languages[0].clone() }
 }
 
 /// Use the time zone `name` from now on, "" for UTC. False when the system doesn't know it.

@@ -68,6 +68,8 @@ priv fn run_job(job: Job, move io: net.Handle, mut cache: web.WorkerFonts, retai
     page.host.o.data_cap_ms = cap
     // Use the same identity in script feature selection and HTTP requests.
     page.host.tools.agent = job.user_agent.clone()
+    if !job.accept_language.is_empty() { page.host.tools.accept(job.accept_language) }
+    if !job.timezone.is_empty() && !page.set_zone(job.timezone) { page.host.note("unknown time zone: ${job.timezone}") }
     page.host.borrow_fonts(mut cache)
     let reuse = cache.scripts.enabled && job.session_ticket != 0 && share && job.cookies.is_empty()
     if reuse { std.mem.swap(mut page.host.script_cache, mut cache.scripts) }

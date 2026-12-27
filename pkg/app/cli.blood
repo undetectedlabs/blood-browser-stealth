@@ -90,6 +90,7 @@ priv fn page_spec() -> cli.Spec {
     option(mut s, "actions", "", "Ordered actions as a JSON array")
     option(mut s, "outputs", "", "render: comma-separated screenshot,markdown,html,text,data (data is what --script gives)")
     option(mut s, "cookie-jar", "", "Read and update a JSON cookie jar (one URL)")
+    option(mut s, "timezone", "", "Time zone of the page, such as Europe/Paris (UTC)")
     option(mut s, "clock-ms", "", "The date pages see, in Unix milliseconds, for repeatable runs")
     option(mut s, "seed", "", "Text that fixes Math.random, for repeatable runs")
     flag(mut s, "json", "JSON envelope with data, content or base64")
@@ -142,7 +143,7 @@ priv struct Batch {
 
 priv fn batch(what: What, m: cli.Matches) -> Batch needs { std.sys.Fs } fails { ApiError, std.sys.IoError } {
     let r = ApiRequest { job: Job { what, native_depth: NATIVE_DEPTH } }
-    for name in ["paper","margin","page-ranges","html","width","height","scale","selector","format","text-aa","fixed-font","quality","animations","wait-until","wait-for","wait-function","delay-ms","advance-ms","settle-ms","timeout","header","cookie","user-agent","language","proxy","no-proxy","script","spec","clock-ms","seed"] {
+    for name in ["paper","margin","page-ranges","html","width","height","scale","selector","format","text-aa","fixed-font","quality","animations","wait-until","wait-for","wait-function","delay-ms","advance-ms","settle-ms","timeout","header","cookie","user-agent","language","timezone","proxy","no-proxy","script","spec","clock-ms","seed"] {
         let key = if name == "timeout" { "timeout_ms" } else { name.replace("-", "_") }
         for v in values(m, name) { set_field(mut r, key, .Str(v.clone()), true)? }
     }

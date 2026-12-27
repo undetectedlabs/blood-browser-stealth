@@ -101,6 +101,7 @@ pub struct Job {
 
     pub user_agent: str = ""
     pub accept_language: str = ""
+    pub timezone: str = ""
     pub headers: Vec<Pair> = []
     /// `value` is a `Set-Cookie` line and `name` the URL it belongs to, "" for the job's own URL.
     pub cookies: Vec<Pair> = []

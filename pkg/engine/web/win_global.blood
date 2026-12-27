@@ -73,7 +73,11 @@ pub fn NavigatorID_vendor() -> str { "" }
 pub fn NavigatorID_vendor_sub() -> str { "" }
 pub fn NavigatorID_taint_enabled() -> bool { false }
 pub fn NavigatorLanguage_language(rt: js.Runtime) -> str { if rt.host.tools.language.is_empty() { "en-US" } else { rt.host.tools.language.clone() } }
-pub fn NavigatorLanguage_languages(rt: js.Runtime) -> Vec<str> { if rt.host.tools.language.is_empty() { ["en-US", "en"] } else { [rt.host.tools.language.clone()] } }
+pub fn NavigatorLanguage_languages(rt: js.Runtime) -> Vec<str> {
+    let t = rt.host.tools
+    if t.language.is_empty() { return ["en-US", "en"] }
+    if !t.languages.is_empty() && t.languages[0] == t.language { t.languages.clone() } else { [t.language.clone()] }
+}
 pub fn NavigatorOnLine_on_line(rt: js.Runtime) -> bool { !rt.host.tools.offline }
 pub fn NavigatorConcurrentHardware_hardware_concurrency(rt: js.Runtime) -> u64 { rt.host.tools.cores }
 /// Whether a program controls this page: https://w3c.github.io/webdriver/#interface.

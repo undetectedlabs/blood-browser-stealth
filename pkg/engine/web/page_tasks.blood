@@ -137,7 +137,11 @@ pub fn reset_page(mut p: Page) {
     p.host.bindings = Bindings {}
     p.host.dom = DomState {}
     p.host.reset()
+    // The allocator keeps what a large page let go, hundreds of megabytes, and the next page's limit counts them.
+    if (std.perf.rss_bytes() ?? 0) > ROOMY { let _ = std.mem.trim_heap() }
 }
+/// An empty page process has some 30 MB.
+priv const ROOMY: u64 = 134_217_728
 
 /// Lend the page's state to heap `ix`, which keeps what belongs to itself.
 priv fn enter_heap(mut p: Page, ix: u32) {

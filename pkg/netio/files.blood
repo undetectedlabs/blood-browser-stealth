@@ -2,10 +2,18 @@ namespace net
 
 priv fn read_local_file(path: str, sample: Option<FileSample>) -> std.bytes.Bytes needs { std.sys.Fs } fails { std.sys.IoError } {
     let limit: u64 = 268435456
-    let .Some(s) = sample else { return std.sys.Fs.read_regular_bounded(path, limit)? }
     let fd = std.sys.Fs.open(path, .ReadNonBlock)?
     defer std.sys.Fs.close_quiet(move fd)
     let st = std.sys.Fs.stat_fd(fd)?
+    let .Some(s) = sample else {
+        // In one piece when the length is known: a buffer that doubles as it fills takes twice the memory, and a font may have 60 MB.
+        if st.kind is .File && st.len > 0 && st.len <= limit {
+            let data = std.bytes.Bytes.with_capacity(st.len)
+            let _ = std.sys.Fs.read_at(fd, 0, st.len, mut data)?
+            if data.len() == st.len { return data }
+        }
+        return std.sys.Fs.read_regular_bounded(path, limit)?
+    }
     if !(st.kind is .File) || st.len > limit || st.len != s.size || s.head > st.len || s.tail > st.len - s.head {
         fail std.sys.io(.Invalid, path)
     }

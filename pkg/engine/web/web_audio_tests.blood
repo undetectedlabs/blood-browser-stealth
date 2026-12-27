@@ -41,3 +41,19 @@ test "the compressor and analyser agree with Chrome to five digits, and renderin
         """)? == "1,-Infinity,1,true,closed,true,true,true"
     assert audio_gives(mut rt, "const a=new AudioContext();let went=false;a.resume().then(()=>went=true);await 0;return [a.state,a.sampleRate,a.currentTime,a.destination.maxChannelCount,went]")? == "suspended,48000,0,2,false"
 }
+
+test "WebRTC describes itself and finds no address" {
+    let rt = js.Runtime.new()?
+    defer rt.close()
+    install_bindings(mut rt, false)
+    rt.host.io.seed = [7; 32]
+    assert audio_gives(mut rt, """
+        const p = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.example:3478' }] }), seen = [];
+        p.onicecandidate = e => seen.push(e.candidate); p.createDataChannel('x');
+        const o = await p.createOffer(); await p.setLocalDescription(o);
+        for (let i = 0; i < 5; i++) await 0;
+        await new Promise(r => { if (p.iceGatheringState === 'complete') r(); else p.onicegatheringstatechange = () => p.iceGatheringState === 'complete' && queueMicrotask(r) });
+        await 0; await 0;
+        return [o.type, p.signalingState, p.iceGatheringState, seen.length, seen[0], /candidate|c=IN IP4 (?!0\\.0\\.0\\.0)/.test(p.localDescription.sdp), /^a=sctp-port:5000$/m.test(o.sdp.replace(/\\r/g, ''))];
+        """)? == "offer,have-local-offer,complete,1,,false,true"
+}

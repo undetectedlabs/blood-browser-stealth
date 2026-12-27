@@ -37,6 +37,7 @@ priv fn win_run_job(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
             31 => { let p = rt.hidden(f, 2); rt.resolve(p, js.UNDEFINED) }
             28 | 29 | 32 => navigation_settled(mut rt, id, f, result)
             33 => audio_done(mut rt, rt.hidden(f, 2), rt.hidden(f, 3), rt.hidden(f, 4))
+            35 => rtc_turn(mut rt, rt.hidden(f, 2), rt.hidden(f, 3).as_int())
             34 => audio_ended(mut rt, rt.hidden(f, 2), rt.hidden(f, 3).as_num())
             _ => { let entry = rt.hidden(f, 2); travel_turn(mut rt, entry) }
         }

@@ -1,0 +1,160 @@
+// WebRTC as Chrome has it under the policy "disable_non_proxied_udp" with no proxy that carries UDP: descriptions
+// are made and set, no address is ever gathered, and no connection comes about.
+[Exposed=Window, LegacyWindowAlias=webkitRTCPeerConnection]
+interface RTCPeerConnection : EventTarget {
+  constructor(optional any configuration);
+  static Promise<RTCCertificate> generateCertificate(any keygenAlgorithm);
+  readonly attribute RTCSessionDescription? localDescription;
+  readonly attribute RTCSessionDescription? currentLocalDescription;
+  readonly attribute RTCSessionDescription? pendingLocalDescription;
+  readonly attribute RTCSessionDescription? remoteDescription;
+  readonly attribute RTCSessionDescription? currentRemoteDescription;
+  readonly attribute RTCSessionDescription? pendingRemoteDescription;
+  readonly attribute DOMString signalingState;
+  readonly attribute DOMString iceGatheringState;
+  readonly attribute DOMString iceConnectionState;
+  readonly attribute DOMString connectionState;
+  readonly attribute boolean? canTrickleIceCandidates;
+  attribute EventHandler onnegotiationneeded;
+  attribute EventHandler onicecandidate;
+  attribute EventHandler onsignalingstatechange;
+  attribute EventHandler oniceconnectionstatechange;
+  attribute EventHandler onconnectionstatechange;
+  attribute EventHandler onicegatheringstatechange;
+  attribute EventHandler onicecandidateerror;
+  attribute EventHandler ontrack;
+  readonly attribute any sctp;
+  attribute EventHandler ondatachannel;
+  Promise<undefined> addIceCandidate(optional any candidate);
+  RTCRtpTransceiver addTransceiver(any trackOrKind, optional any init);
+  undefined close();
+  Promise<object> createAnswer(optional any options);
+  RTCDataChannel createDataChannel(USVString label, optional any options);
+  Promise<object> createOffer(optional any options);
+  object getConfiguration();
+  sequence<any> getReceivers();
+  sequence<any> getSenders();
+  Promise<RTCStatsReport> getStats(optional any selector);
+  sequence<any> getTransceivers();
+  undefined restartIce();
+  undefined setConfiguration(any configuration);
+  Promise<undefined> setLocalDescription(optional any description);
+  Promise<undefined> setRemoteDescription(any description);
+};
+
+[Exposed=Window]
+interface RTCDataChannel : EventTarget {
+  readonly attribute USVString label;
+  readonly attribute boolean ordered;
+  readonly attribute unsigned short? maxPacketLifeTime;
+  readonly attribute unsigned short? maxRetransmits;
+  readonly attribute USVString protocol;
+  readonly attribute boolean negotiated;
+  readonly attribute unsigned short? id;
+  readonly attribute DOMString readyState;
+  readonly attribute unsigned long bufferedAmount;
+  attribute unsigned long bufferedAmountLowThreshold;
+  attribute EventHandler onopen;
+  attribute EventHandler onbufferedamountlow;
+  attribute EventHandler onerror;
+  attribute EventHandler onclosing;
+  attribute EventHandler onclose;
+  attribute EventHandler onmessage;
+  attribute DOMString binaryType;
+  readonly attribute boolean reliable;
+  undefined close();
+  undefined send(any data);
+};
+
+[Exposed=Window]
+interface RTCSessionDescription {
+  constructor(optional any descriptionInitDict);
+  readonly attribute DOMString type;
+  readonly attribute DOMString sdp;
+  object toJSON();
+};
+
+[Exposed=Window]
+interface RTCIceCandidate {
+  constructor(optional any candidateInitDict);
+  readonly attribute DOMString candidate;
+  readonly attribute DOMString? sdpMid;
+  readonly attribute unsigned short? sdpMLineIndex;
+  readonly attribute DOMString? foundation;
+  readonly attribute DOMString? component;
+  readonly attribute unsigned long? priority;
+  readonly attribute DOMString? address;
+  readonly attribute DOMString? protocol;
+  readonly attribute unsigned short? port;
+  readonly attribute DOMString? type;
+  readonly attribute DOMString? tcpType;
+  readonly attribute DOMString? relatedAddress;
+  readonly attribute unsigned short? relatedPort;
+  readonly attribute DOMString? usernameFragment;
+  object toJSON();
+};
+
+[Exposed=Window]
+interface RTCPeerConnectionIceEvent : Event {
+  constructor(DOMString type, optional RTCPeerConnectionIceEventInit eventInitDict = {});
+  readonly attribute any candidate;
+};
+dictionary RTCPeerConnectionIceEventInit : EventInit {
+  any candidate = null;
+};
+[Exposed=Window]
+interface RTCDataChannelEvent : Event {
+  constructor(DOMString type, RTCDataChannelEventInit eventInitDict);
+  readonly attribute any channel;
+};
+dictionary RTCDataChannelEventInit : EventInit {
+  required any channel;
+};
+
+[Exposed=Window]
+interface RTCRtpTransceiver {
+  readonly attribute DOMString? mid;
+  readonly attribute RTCRtpSender sender;
+  readonly attribute RTCRtpReceiver receiver;
+  readonly attribute boolean stopped;
+  attribute DOMString direction;
+  readonly attribute DOMString? currentDirection;
+  undefined stop();
+};
+[Exposed=Window]
+interface RTCRtpSender {
+  static object? getCapabilities(DOMString kind);
+  readonly attribute any track;
+};
+[Exposed=Window]
+interface RTCRtpReceiver {
+  static object? getCapabilities(DOMString kind);
+  readonly attribute any track;
+};
+[Exposed=Window]
+interface RTCStatsReport {
+  readonly maplike<DOMString, object>;
+};
+[Exposed=Window]
+interface RTCCertificate {
+  readonly attribute DOMTimeStamp expires;
+  sequence<object> getFingerprints();
+};
+[Exposed=Window]
+interface MediaStreamTrack : EventTarget {
+  readonly attribute DOMString kind;
+  readonly attribute DOMString id;
+  readonly attribute DOMString label;
+  attribute boolean enabled;
+  readonly attribute boolean muted;
+  attribute EventHandler onmute;
+  attribute EventHandler onunmute;
+  readonly attribute DOMString readyState;
+  attribute EventHandler onended;
+  attribute DOMString contentHint;
+  MediaStreamTrack clone();
+  object getCapabilities();
+  object getConstraints();
+  object getSettings();
+  undefined stop();
+};

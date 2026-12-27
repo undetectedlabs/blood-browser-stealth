@@ -1,0 +1,652 @@
+/// WebRTC without a network: this browser speaks no UDP, so a page learns no address from it, local or public.
+/// The descriptions are those Chrome 151 writes, compared line by line; gathering ends at once with no candidate.
+namespace web
+
+pub struct RTCPeerConnection {
+    pub signaling: str = "stable"
+    pub gathering: str = "new"
+    pub ice: str = "new"
+    pub state: str = "new"
+    pub config: js.Value = js.UNDEFINED
+    pub media: Vec<(Handle, js.Value)> = []
+    pub channels: Vec<(Handle, js.Value)> = []
+    /// Kinds in the order of their sections: "audio", "video" or "application".
+    pub sections: Vec<(str, Handle)> = []
+    pub local: js.Value = js.NULL
+    pub remote: js.Value = js.NULL
+    pub settled_local: js.Value = js.NULL
+    pub settled_remote: js.Value = js.NULL
+    pub offered: str = ""
+    pub session: str = ""
+    pub version: u32 = 2
+    pub user: str = ""
+    pub password: str = ""
+    pub print: str = ""
+    pub asked: bool = false
+}
+pub struct RTCDataChannel {
+    pub label: str = "", pub ordered: bool = true, pub life: Option<u16> = .None, pub tries: Option<u16> = .None, pub protocol: str = "", pub negotiated: bool = false, pub id: Option<u16> = .None
+    pub state: str = "connecting", pub low: u32 = 0, pub binary: str = "arraybuffer"
+}
+pub struct RTCSessionDescription { pub kind: str = "", pub sdp: str = "" }
+pub struct RTCIceCandidate { pub text: str = "", pub mid: Option<str> = .None, pub line: Option<u16> = .None, pub user: Option<str> = .None }
+pub struct RTCRtpTransceiver { pub kind: str = "", pub mid: Option<str> = .None, pub direction: str = "sendrecv", pub current: Option<str> = .None, pub stopped: bool = false, pub sender: Handle = NO_HANDLE, pub receiver: Handle = NO_HANDLE, pub ends: Vec<js.Value> = [] }
+pub struct RTCRtpSender {}
+pub struct RTCRtpReceiver { pub track: js.Value = js.NULL }
+/// What would come from the other side: silent until it does.
+pub struct MediaStreamTrack { pub kind: str = "", pub id: str = "", pub enabled: bool = true, pub hint: str = "", pub ended: bool = false }
+pub struct RTCStatsReport { pub items: Vec<(str, js.Value)> = [] }
+pub struct RTCCertificate { pub expires: f64 = 0.0, pub print: str = "" }
+
+pub fn RTCPeerConnection.trace(p: RTCPeerConnection, mut m: Trace) {
+    m.value(p.config); m.value(p.local); m.value(p.remote); m.value(p.settled_local); m.value(p.settled_remote)
+    for x in p.media { m.value(x.1) }
+    for x in p.channels { m.value(x.1) }
+}
+pub fn RTCRtpReceiver.trace(r: RTCRtpReceiver, mut m: Trace) { m.value(r.track) }
+pub fn RTCRtpTransceiver.trace(t: RTCRtpTransceiver, mut m: Trace) { for x in t.ends { m.value(x) } }
+pub fn RTCStatsReport.trace(s: RTCStatsReport, mut m: Trace) { for x in s.items { m.value(x.1) } }
+
+// -- What Chrome 151 offers -------------------------------------------------------------------------
+
+/// Payload type, name, format line and the type that carries its repeats, 0 for none.
+priv struct RtcCodec { pt: u32, name: str, fmtp: str, again: u32 }
+priv fn rtc_audio() -> Vec<RtcCodec> {
+    [RtcCodec { pt: 111, name: "opus/48000/2", fmtp: "minptime=10;useinbandfec=1", again: 0 }, RtcCodec { pt: 63, name: "red/48000/2", fmtp: "111/111", again: 0 }
+     RtcCodec { pt: 9, name: "G722/8000", fmtp: "", again: 0 }, RtcCodec { pt: 0, name: "PCMU/8000", fmtp: "", again: 0 }, RtcCodec { pt: 8, name: "PCMA/8000", fmtp: "", again: 0 }
+     RtcCodec { pt: 13, name: "CN/8000", fmtp: "", again: 0 }, RtcCodec { pt: 110, name: "telephone-event/48000", fmtp: "", again: 0 }, RtcCodec { pt: 126, name: "telephone-event/8000", fmtp: "", again: 0 }]
+}
+priv fn rtc_video() -> Vec<RtcCodec> {
+    let out: Vec<RtcCodec> = [RtcCodec { pt: 96, name: "VP8/90000", fmtp: "", again: 97 }]
+    for x in [(98u32, 0u32, 99u32), (100, 2, 101), (35, 1, 36), (37, 3, 38)] { out.push(RtcCodec { pt: x.0, name: "VP9/90000", fmtp: "profile-id=${x.1}", again: x.2 }) }
+    for x in [(102u32, 1u32, "42001f", 103u32), (104, 0, "42001f", 107), (108, 1, "42e01f", 109), (114, 0, "42e01f", 115), (116, 1, "4d001f", 117), (39, 0, "4d001f", 40), (41, 1, "f4001f", 42), (43, 0, "f4001f", 44)] {
+        out.push(RtcCodec { pt: x.0, name: "H264/90000", fmtp: "level-asymmetry-allowed=1;packetization-mode=${x.1};profile-level-id=${x.2}", again: x.3 })
+    }
+    for x in [(45u32, 0u32, 46u32), (47, 1, 48)] { out.push(RtcCodec { pt: x.0, name: "AV1/90000", fmtp: "level-idx=5;profile=${x.1};tier=0", again: x.2 }) }
+    out.push(RtcCodec { pt: 118, name: "red/90000", fmtp: "", again: 119 })
+    out.push(RtcCodec { pt: 120, name: "ulpfec/90000", fmtp: "", again: 0 })
+    out.push(RtcCodec { pt: 49, name: "flexfec-03/90000", fmtp: "repair-window=10000000", again: 0 })
+    out
+}
+priv const RTC_AUDIO_EXTS: [(u32, str); 4] = [(1, "urn:ietf:params:rtp-hdrext:ssrc-audio-level"), (2, "http://www.webrtc.org/experiments/rtp-hdrext/abs-send-time")
+    (3, "http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01"), (4, "urn:ietf:params:rtp-hdrext:sdes:mid")]
+priv const RTC_VIDEO_EXTS: [(u32, str); 11] = [(14, "urn:ietf:params:rtp-hdrext:toffset"), (2, "http://www.webrtc.org/experiments/rtp-hdrext/abs-send-time"), (13, "urn:3gpp:video-orientation")
+    (3, "http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01"), (5, "http://www.webrtc.org/experiments/rtp-hdrext/playout-delay")
+    (6, "http://www.webrtc.org/experiments/rtp-hdrext/video-content-type"), (7, "http://www.webrtc.org/experiments/rtp-hdrext/video-timing")
+    (8, "http://www.webrtc.org/experiments/rtp-hdrext/color-space"), (4, "urn:ietf:params:rtp-hdrext:sdes:mid"), (10, "urn:ietf:params:rtp-hdrext:sdes:rtp-stream-id"), (11, "urn:ietf:params:rtp-hdrext:sdes:repaired-rtp-stream-id")]
+
+priv fn rtc_transport(p: RTCPeerConnection, mid: str, setup: str) -> str {
+    "a=ice-ufrag:${p.user}\r\na=ice-pwd:${p.password}\r\na=ice-options:trickle\r\na=fingerprint:sha-256 ${p.print}\r\na=setup:$setup\r\na=mid:$mid\r\n"
+}
+priv fn rtc_section(p: RTCPeerConnection, kind: str, mid: str, direction: str) -> str {
+    if kind == "application" {
+        return "m=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\nc=IN IP4 0.0.0.0\r\n${rtc_transport(p, mid, "actpass")}a=sctp-port:5000\r\na=max-message-size:262144\r\n"
+    }
+    let audio = kind == "audio"
+    let types: Vec<u32> = []
+    let maps = ""
+    for c in if audio { rtc_audio() } else { rtc_video() } {
+        types.push(c.pt)
+        maps.push("a=rtpmap:${c.pt} ${c.name}\r\n")
+        if c.pt == 111 { maps.push("a=rtcp-fb:111 transport-cc\r\n") }
+        if !audio && !(c.pt is 118 | 120) {
+            for f in ["goog-remb", "transport-cc", "ccm fir", "nack", "nack pli"] { if c.pt != 49 || f is "goog-remb" | "transport-cc" { maps.push("a=rtcp-fb:${c.pt} $f\r\n") } }
+        }
+        if c.fmtp != "" { maps.push("a=fmtp:${c.pt} ${c.fmtp}\r\n") }
+        if c.again != 0 {
+            types.push(c.again)
+            maps.push("a=rtpmap:${c.again} rtx/90000\r\na=fmtp:${c.again} apt=${c.pt}\r\n")
+        }
+    }
+    let s = "m=$kind 9 UDP/TLS/RTP/SAVPF"
+    for t in types { s.push(" $t") }
+    s.push("\r\nc=IN IP4 0.0.0.0\r\na=rtcp:9 IN IP4 0.0.0.0\r\n")
+    s.push(rtc_transport(p, mid, "actpass"))
+    if audio { for e in RTC_AUDIO_EXTS { s.push("a=extmap:${e.0} ${e.1}\r\n") } } else { for e in RTC_VIDEO_EXTS { s.push("a=extmap:${e.0} ${e.1}\r\n") } }
+    s.push("a=$direction\r\n")
+    if direction is "sendrecv" | "sendonly" { s.push("a=msid:- ${p.session}\r\n") }
+    s.push("a=rtcp-mux\r\na=rtcp-rsize\r\na=rtcp-xr:rcvr-rtt=all\r\n")
+    for t in types { s.push("a=rtcp-fb:$t rrtr\r\n") }
+    s.push(maps)
+    s
+}
+priv fn rtc_head(p: RTCPeerConnection, version: u32, mids: Vec<str>) -> str {
+    let s = "v=0\r\no=- ${p.session} $version IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
+    if !mids.is_empty() { s.push("a=group:BUNDLE ${std.text.join(mids, " ")}\r\n") }
+    s.push("a=extmap-allow-mixed\r\na=msid-semantic: WMS\r\n")
+    s
+}
+
+// -- RTCPeerConnection ------------------------------------------------------------------------------
+
+priv fn rtc_state_error(mut rt: js.Runtime, name: str) -> js.Throw {
+    win_error(mut rt, "InvalidStateError", "Failed to execute '$name' on 'RTCPeerConnection': The RTCPeerConnection's signalingState is 'closed'.")
+}
+/// The configuration as `getConfiguration` gives it back, checked.
+priv fn rtc_config(mut rt: js.Runtime, given: js.Value, during: str) -> js.Value fails { js.Throw } {
+    if !given.is_undefined() && !given.is_null() && !given.is_object() { fail rt.type_error("Failed to $during: The provided value is not of type 'RTCConfiguration'.") }
+    let o = rt.new_object()
+    let root = rt.root(o)
+    defer rt.unroot(root)
+    let has = given.is_object()
+    let list = if has { rt.get_str(given, "iceServers")? } else { js.UNDEFINED }
+    let servers = rt.new_array([])
+    win_put(mut rt, o, "alwaysNegotiateDataChannels", js.FALSE)
+    for x in [("bundlePolicy", "balanced")] { let v = rtc_word(mut rt, given, x.0, x.1)?; win_text(mut rt, o, x.0, v) }
+    let none = rt.new_array([])
+    win_put(mut rt, o, "certificates", none)
+    win_put(mut rt, o, "encodedInsertableStreams", js.FALSE)
+    let pool = if has { rt.get_str(given, "iceCandidatePoolSize")? } else { js.UNDEFINED }
+    win_put(mut rt, o, "iceCandidatePoolSize", if pool.is_undefined() { js.Value.int(0) } else { js.Value.num(rt.to_number(pool)?) })
+    win_put(mut rt, o, "iceServers", servers)
+    if list.is_object() {
+        let n = rt.get_str(list, "length")?
+        for i in 0..std.f64.min(rt.to_number(n)?, 64.0).to_u64() {
+            let s = rt.get_str(list, "$i")?
+            if !s.is_object() { fail rt.type_error("Failed to $during: The provided value is not of type 'RTCIceServer'.") }
+            let urls = rt.get_str(s, "urls")?
+            if urls.is_undefined() { fail rt.type_error("Failed to $during: Failed to read the 'iceServers' property from 'RTCConfiguration': Failed to read the 'urls' property from 'RTCIceServer': Required member is undefined.") }
+            let all = rt.new_array([])
+            let count = if urls.is_object() { let c = rt.get_str(urls, "length")?; std.f64.min(rt.to_number(c)?, 64.0).to_u64() } else { 1 }
+            for k in 0..count {
+                let u = if urls.is_object() { rt.get_str(urls, "$k")? } else { urls }
+                let text = rt.to_text(u)?
+                let cut = text.find(":") ?? fail win_error(mut rt, "SyntaxError", "Failed to $during: '$text' is not a valid URL.")
+                let head = base.own(text[..cut])
+                let scheme = std.text.ascii_lower_str(head)
+                if !(scheme is "stun" | "stuns" | "turn" | "turns") { fail win_error(mut rt, "SyntaxError", "Failed to $during: '$scheme' is not one of the supported URL schemes 'stun', 'turn' or 'turns'.") }
+                rt.array_push(all, u)
+            }
+            let entry = rt.new_object()
+            let credential = rtc_word(mut rt, s, "credential", "")?
+            win_text(mut rt, entry, "credential", credential)
+            win_put(mut rt, entry, "urls", all)
+            let user = rtc_word(mut rt, s, "username", "")?
+            win_text(mut rt, entry, "username", user)
+            rt.array_push(servers, entry)
+        }
+    }
+    for x in [("iceTransportPolicy", "all"), ("rtcpMuxPolicy", "require")] { let v = rtc_word(mut rt, given, x.0, x.1)?; win_text(mut rt, o, x.0, v) }
+    o
+}
+priv fn rtc_word(mut rt: js.Runtime, o: js.Value, key: str, other: str) -> str fails { js.Throw } {
+    if !o.is_object() { return base.own(other) }
+    let v = rt.get_str(o, key)?
+    if v.is_undefined() || v.is_null() { base.own(other) } else { rt.to_text(v)? }
+}
+priv fn rtc_letters(mut rt: js.Runtime, n: u64) -> str fails { js.Throw } {
+    let all = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    let s = ""
+    for b in random_bytes(mut rt, n)? { let i = (b & 63).to_u64(); s.push(all[i..i + 1]) }
+    s
+}
+/// The digest of a key nobody will ask for: there is no transport it could prove itself on.
+priv fn rtc_print(mut rt: js.Runtime) -> str fails { js.Throw } {
+    let hex = "0123456789ABCDEF"
+    let out: Vec<str> = []
+    for b in std.crypto.sha256(random_bytes(mut rt, 64)?) { let h = (b >> 4).to_u64(); let l = (b & 15).to_u64(); out.push("${hex[h..h + 1]}${hex[l..l + 1]}") }
+    std.text.join(out, ":")
+}
+pub fn RTCPeerConnection_new(mut rt: js.Runtime, configuration: js.Value) -> Handle fails { js.Throw } {
+    let config = rtc_config(mut rt, configuration, "construct 'RTCPeerConnection'")?
+    let root = rt.root(config)
+    defer rt.unroot(root)
+    let n: u64 = 0
+    for b in random_bytes(mut rt, 8)? { n = (n << 8) | b.to_u64() }
+    let p = RTCPeerConnection { config, session: "${n >> 1}", user: rtc_letters(mut rt, 4)?, password: rtc_letters(mut rt, 24)?, print: rtc_print(mut rt)? }
+    add_rtc_peer_connection(mut rt, move p)
+}
+priv fn rtc_open(mut rt: js.Runtime, this: Handle, name: str) fails { js.Throw } { if rt.host.slots.rtc_peer_connection.at[this.ix].signaling == "closed" { fail rtc_state_error(mut rt, name) } }
+priv fn rtc_event(mut rt: js.Runtime, this: Handle, name: str) {
+    let target = wrap_rtc_peer_connection(mut rt, this)
+    let h = Event_new(mut rt, name, EventInit {})
+    let e = wrap_event(mut rt, h)
+    win_job(mut rt, 27, [target, e], 0)
+}
+pub fn RTCPeerConnection_signaling_state(rt: js.Runtime, this: Handle) -> str { rt.host.slots.rtc_peer_connection.at[this.ix].signaling.clone() }
+pub fn RTCPeerConnection_ice_gathering_state(rt: js.Runtime, this: Handle) -> str { rt.host.slots.rtc_peer_connection.at[this.ix].gathering.clone() }
+pub fn RTCPeerConnection_ice_connection_state(rt: js.Runtime, this: Handle) -> str { rt.host.slots.rtc_peer_connection.at[this.ix].ice.clone() }
+pub fn RTCPeerConnection_connection_state(rt: js.Runtime, this: Handle) -> str { rt.host.slots.rtc_peer_connection.at[this.ix].state.clone() }
+pub fn RTCPeerConnection_can_trickle_ice_candidates(rt: js.Runtime, this: Handle) -> Option<bool> { if rt.host.slots.rtc_peer_connection.at[this.ix].remote.is_object() || rt.host.slots.rtc_peer_connection.at[this.ix].settled_remote.is_object() { .Some(true) } else { .None } }
+pub fn RTCPeerConnection_sctp() -> js.Value { js.NULL }
+priv fn rtc_description(rt: js.Runtime, v: js.Value) -> Handle { if v.is_object() { Handle { ix: unwrap(rt, v).ix } } else { NO_HANDLE } }
+pub fn RTCPeerConnection_local_description(rt: js.Runtime, this: Handle) -> Handle { let p = rt.host.slots.rtc_peer_connection.at[this.ix]; rtc_description(rt, if p.local.is_object() { p.local } else { p.settled_local }) }
+pub fn RTCPeerConnection_remote_description(rt: js.Runtime, this: Handle) -> Handle { let p = rt.host.slots.rtc_peer_connection.at[this.ix]; rtc_description(rt, if p.remote.is_object() { p.remote } else { p.settled_remote }) }
+pub fn RTCPeerConnection_pending_local_description(rt: js.Runtime, this: Handle) -> Handle { rtc_description(rt, rt.host.slots.rtc_peer_connection.at[this.ix].local) }
+pub fn RTCPeerConnection_pending_remote_description(rt: js.Runtime, this: Handle) -> Handle { rtc_description(rt, rt.host.slots.rtc_peer_connection.at[this.ix].remote) }
+pub fn RTCPeerConnection_current_local_description(rt: js.Runtime, this: Handle) -> Handle { rtc_description(rt, rt.host.slots.rtc_peer_connection.at[this.ix].settled_local) }
+pub fn RTCPeerConnection_current_remote_description(rt: js.Runtime, this: Handle) -> Handle { rtc_description(rt, rt.host.slots.rtc_peer_connection.at[this.ix].settled_remote) }
+pub fn RTCPeerConnection_get_configuration(rt: js.Runtime, this: Handle) -> js.Value { rt.host.slots.rtc_peer_connection.at[this.ix].config }
+pub fn RTCPeerConnection_set_configuration(mut rt: js.Runtime, this: Handle, configuration: js.Value) fails { js.Throw } {
+    rtc_open(mut rt, this, "setConfiguration")?
+    let config = rtc_config(mut rt, configuration, "execute 'setConfiguration' on 'RTCPeerConnection'")?
+    rt.host.slots.rtc_peer_connection.at[this.ix].config = config
+}
+pub fn RTCPeerConnection_restart_ice(mut rt: js.Runtime, this: Handle) { rtc_negotiate(mut rt, this) }
+
+/// Once until the next offer is set, as Chrome tells it.
+priv fn rtc_negotiate(mut rt: js.Runtime, this: Handle) {
+    if rt.host.slots.rtc_peer_connection.at[this.ix].asked { return }
+    rt.host.slots.rtc_peer_connection.at[this.ix].asked = true
+    rtc_event(mut rt, this, "negotiationneeded")
+}
+priv fn rtc_transceiver(mut rt: js.Runtime, this: Handle, kind: str, direction: str) -> Handle fails { js.Throw } {
+    let id = Crypto_random_uuid(mut rt)?
+    let t = add_media_stream_track(mut rt, MediaStreamTrack { kind: base.own(kind), id })
+    let track = wrap_media_stream_track(mut rt, t)
+    let sender = add_rtc_rtp_sender(mut rt, RTCRtpSender {})
+    let s = wrap_rtc_rtp_sender(mut rt, sender)
+    let receiver = add_rtc_rtp_receiver(mut rt, RTCRtpReceiver { track })
+    let r = wrap_rtc_rtp_receiver(mut rt, receiver)
+    let h = add_rtc_rtp_transceiver(mut rt, RTCRtpTransceiver { kind: base.own(kind), direction: base.own(direction), sender, receiver, ends: [s, r] })
+    let v = wrap_rtc_rtp_transceiver(mut rt, h)
+    rt.host.slots.rtc_peer_connection.at[this.ix].media.push((h, v))
+    h
+}
+pub fn RTCPeerConnection_add_transceiver(mut rt: js.Runtime, this: Handle, kind: js.Value, init: js.Value) -> Handle fails { js.Throw } {
+    rtc_open(mut rt, this, "addTransceiver")?
+    let name = if kind.is_string() { rt.to_text(kind)? } else { "" }
+    if !(name is "audio" | "video") { fail rt.type_error("Failed to execute 'addTransceiver' on 'RTCPeerConnection': The argument provided as parameter 1 is not a valid MediaStreamTrack kind ('audio' or 'video').") }
+    let direction = rtc_word(mut rt, init, "direction", "sendrecv")?
+    if !rtc_direction(direction) { fail rt.type_error("Failed to execute 'addTransceiver' on 'RTCPeerConnection': Failed to read the 'direction' property from 'RTCRtpTransceiverInit': The provided value '$direction' is not a valid enum value of type RTCRtpTransceiverDirection.") }
+    let h = rtc_transceiver(mut rt, this, name, direction)?
+    rtc_negotiate(mut rt, this)
+    h
+}
+priv fn rtc_direction(x: str) -> bool { x is "sendrecv" | "sendonly" | "recvonly" | "inactive" }
+pub fn RTCPeerConnection_get_transceivers(rt: js.Runtime, this: Handle) -> Vec<js.Value> { rt.host.slots.rtc_peer_connection.at[this.ix].media.map({ m => m.1 }) }
+priv fn rtc_ends(rt: js.Runtime, this: Handle, i: u64) -> Vec<js.Value> {
+    let out: Vec<js.Value> = []
+    for m in rt.host.slots.rtc_peer_connection.at[this.ix].media { out.push(rt.host.slots.rtc_rtp_transceiver.at[m.0.ix].ends[i]) }
+    out
+}
+pub fn RTCPeerConnection_get_senders(rt: js.Runtime, this: Handle) -> Vec<js.Value> { rtc_ends(rt, this, 0) }
+pub fn RTCPeerConnection_get_receivers(rt: js.Runtime, this: Handle) -> Vec<js.Value> { rtc_ends(rt, this, 1) }
+
+pub fn RTCPeerConnection_create_data_channel(mut rt: js.Runtime, this: Handle, label: str, options: js.Value) -> Handle fails { js.Throw } {
+    rtc_open(mut rt, this, "createDataChannel")?
+    let c = RTCDataChannel { label: base.own(label), protocol: rtc_word(mut rt, options, "protocol", "")? }
+    if options.is_object() {
+        let ordered = rt.get_str(options, "ordered")?
+        if !ordered.is_undefined() { c.ordered = rt.truthy(ordered) }
+        let negotiated = rt.get_str(options, "negotiated")?
+        c.negotiated = !negotiated.is_undefined() && rt.truthy(negotiated)
+        for key in ["maxPacketLifeTime", "maxRetransmits", "id"] {
+            let v = rt.get_str(options, key)?
+            if v.is_undefined() || v.is_null() { continue }
+            let n = rt.to_number(v)?
+            if !(n >= 0.0 && n <= 65535.0) { fail rt.type_error("Failed to execute 'createDataChannel' on 'RTCPeerConnection': Failed to read the '$key' property from 'RTCDataChannelInit': Value is outside the 'unsigned short' value range.") }
+            if key == "maxPacketLifeTime" { c.life = .Some(n.to_u16()) } else if key == "maxRetransmits" { c.tries = .Some(n.to_u16()) } else if c.negotiated { c.id = .Some(n.to_u16()) }
+        }
+        if c.life is .Some(_) && c.tries is .Some(_) { fail rt.type_error("Failed to execute 'createDataChannel' on 'RTCPeerConnection': RTCDataChannel cannot have both max retransmits and max packet life time") }
+        if c.negotiated && c.id is .None { fail rt.type_error("Failed to execute 'createDataChannel' on 'RTCPeerConnection': negotiated is true but id is null or undefined") }
+    }
+    let first = rt.host.slots.rtc_peer_connection.at[this.ix].channels.is_empty()
+    let h = add_rtc_data_channel(mut rt, move c)
+    let v = wrap_rtc_data_channel(mut rt, h)
+    rt.host.slots.rtc_peer_connection.at[this.ix].channels.push((h, v))
+    if first { rtc_negotiate(mut rt, this) }
+    h
+}
+
+/// Give each transceiver and the channels a section, in the order they came.
+priv fn rtc_offer(mut rt: js.Runtime, this: Handle) -> str {
+    let p: view RTCPeerConnection = rt.host.slots.rtc_peer_connection.at[this.ix]
+    let sections = p.sections.clone()
+    for m in p.media { if !sections.any({ s => s.1 == m.0 }) && !rt.host.slots.rtc_rtp_transceiver.at[m.0.ix].stopped { sections.push((rt.host.slots.rtc_rtp_transceiver.at[m.0.ix].kind.clone(), m.0)) } }
+    if !p.channels.is_empty() && !sections.any({ s => s.0 == "application" }) { sections.push(("application", NO_HANDLE)) }
+    let mids: Vec<str> = []
+    for i in 0..sections.len() { mids.push("$i") }
+    let s = rtc_head(p, p.version, mids)
+    for i in 0..sections.len() { s.push(rtc_section(p, sections[i].0, "$i", if sections[i].1.is_some() { rt.host.slots.rtc_rtp_transceiver.at[sections[i].1.ix].direction } else { "" })) }
+    s
+}
+priv fn rtc_answer(rt: js.Runtime, this: Handle) -> str {
+    let p: view RTCPeerConnection = rt.host.slots.rtc_peer_connection.at[this.ix]
+    let offer = rt.host.slots.rtc_session_description.at[rtc_description(rt, p.remote).ix].sdp.clone()
+    let mids: Vec<str> = []
+    let body = ""
+    let kind = ""
+    for line in "$offer\nm=".split("\n") {
+        let l = line.trim()
+        if l.starts_with("m=") { kind = base.own(l) }
+        if !l.starts_with("a=mid:") { continue }
+        let mid = l[6..]
+        if kind.starts_with("m=application") {
+            mids.push(base.own(mid))
+            body.push(rtc_section(p, "application", mid, "").replace("a=setup:actpass", "a=setup:active"))
+        } else {
+            // No sound or picture goes through here: port 0 turns the section down.
+            let name = kind[2..kind.find(" ") ?? kind.len()]
+            body.push("m=$name 0 UDP/TLS/RTP/SAVPF 0\r\nc=IN IP4 0.0.0.0\r\na=mid:$mid\r\na=inactive\r\n")
+        }
+    }
+    "${rtc_head(p, p.version, mids)}$body"
+}
+priv fn rtc_init(mut rt: js.Runtime, kind: str, sdp: str) -> js.Value {
+    let o = rt.new_object()
+    win_text(mut rt, o, "sdp", sdp)
+    win_text(mut rt, o, "type", kind)
+    o
+}
+pub fn RTCPeerConnection_create_offer(mut rt: js.Runtime, this: Handle, options: js.Value) -> js.Value fails { js.Throw } {
+    rtc_open(mut rt, this, "createOffer")?
+    if options.is_object() {
+        for kind in ["audio", "video"] {
+            let v = rt.get_str(options, if kind == "audio" { "offerToReceiveAudio" } else { "offerToReceiveVideo" })?
+            if v.is_undefined() || !rt.truthy(v) { continue }
+            if rt.host.slots.rtc_peer_connection.at[this.ix].media.any({ m => rt.host.slots.rtc_rtp_transceiver.at[m.0.ix].kind == kind }) { continue }
+            let _ = rtc_transceiver(mut rt, this, kind, "recvonly")?
+        }
+    }
+    let sdp = rtc_offer(mut rt, this)
+    rt.host.slots.rtc_peer_connection.at[this.ix].offered = sdp.clone()
+    rt.host.slots.rtc_peer_connection.at[this.ix].version += 1
+    rtc_init(mut rt, "offer", sdp)
+}
+pub fn RTCPeerConnection_create_answer(mut rt: js.Runtime, this: Handle, options: js.Value) -> js.Value fails { js.Throw } {
+    rtc_open(mut rt, this, "createAnswer")?
+    if rt.host.slots.rtc_peer_connection.at[this.ix].signaling != "have-remote-offer" {
+        fail win_error(mut rt, "InvalidStateError", "Failed to execute 'createAnswer' on 'RTCPeerConnection': PeerConnection cannot create an answer in a state other than have-remote-offer or have-local-pranswer.")
+    }
+    let sdp = rtc_answer(rt, this)
+    rt.host.slots.rtc_peer_connection.at[this.ix].version += 1
+    rtc_init(mut rt, "answer", sdp)
+}
+priv fn rtc_set(mut rt: js.Runtime, this: Handle, given: js.Value, here: bool) fails { js.Throw } {
+    let name = if here { "setLocalDescription" } else { "setRemoteDescription" }
+    rtc_open(mut rt, this, name)?
+    let before = rt.host.slots.rtc_peer_connection.at[this.ix].signaling.clone()
+    let kind = rtc_word(mut rt, given, "type", if here { if before == "have-remote-offer" { "answer" } else { "offer" } } else { "" })?
+    if !(kind is "offer" | "answer" | "pranswer" | "rollback") { fail rt.type_error("Failed to execute '$name' on 'RTCPeerConnection': Failed to read the 'type' property from 'RTCSessionDescriptionInit': The provided value '$kind' is not a valid enum value of type RTCSdpType.") }
+    let sdp = rtc_word(mut rt, given, "sdp", "")?
+    if here && sdp == "" { sdp = if kind == "offer" { rtc_offer(mut rt, this) } else { rtc_answer(rt, this) } }
+    if kind != "rollback" && !sdp.starts_with("v=") {
+        fail win_error(mut rt, "OperationError", "Failed to execute '$name' on 'RTCPeerConnection': Failed to parse SessionDescription. $sdp Expect line: v=")
+    }
+    let mine = if here { "have-local-offer" } else { "have-remote-offer" }
+    let theirs = if here { "have-remote-offer" } else { "have-local-offer" }
+    let after = match kind {
+        "offer" => if before == "stable" || before == mine { mine } else { "" }
+        "rollback" => if before == "stable" { "" } else { "stable" }
+        "pranswer" => if before == theirs { if here { "have-local-pranswer" } else { "have-remote-pranswer" } } else { "" }
+        _ => if before == theirs || before == (if here { "have-local-pranswer" } else { "have-remote-pranswer" }) { "stable" } else { "" }
+    }
+    if after == "" {
+        fail win_error(mut rt, "InvalidStateError", "Failed to execute '$name' on 'RTCPeerConnection': Failed to set ${if here { "local" } else { "remote" }} $kind sdp: Called in wrong state: $before")
+    }
+    let h = add_rtc_session_description(mut rt, RTCSessionDescription { kind: kind.clone(), sdp: sdp.clone() })
+    let v = wrap_rtc_session_description(mut rt, h)
+    if kind == "rollback" {
+        rt.host.slots.rtc_peer_connection.at[this.ix].local = js.NULL
+        rt.host.slots.rtc_peer_connection.at[this.ix].remote = js.NULL
+    } else if here { rt.host.slots.rtc_peer_connection.at[this.ix].local = v } else { rt.host.slots.rtc_peer_connection.at[this.ix].remote = v }
+    if after == "stable" && kind == "answer" {
+        let local = rt.host.slots.rtc_peer_connection.at[this.ix].local
+        let remote = rt.host.slots.rtc_peer_connection.at[this.ix].remote
+        rt.host.slots.rtc_peer_connection.at[this.ix].settled_local = local
+        rt.host.slots.rtc_peer_connection.at[this.ix].settled_remote = remote
+        rt.host.slots.rtc_peer_connection.at[this.ix].local = js.NULL
+        rt.host.slots.rtc_peer_connection.at[this.ix].remote = js.NULL
+    }
+    if here && kind == "offer" {
+        // The sections and their names are fixed from here on.
+        let media = rt.host.slots.rtc_peer_connection.at[this.ix].media.clone()
+        for m in media {
+            if rt.host.slots.rtc_peer_connection.at[this.ix].sections.any({ s => s.1 == m.0 }) || rt.host.slots.rtc_rtp_transceiver.at[m.0.ix].stopped { continue }
+            let mid = rt.host.slots.rtc_peer_connection.at[this.ix].sections.len()
+            rt.host.slots.rtc_rtp_transceiver.at[m.0.ix].mid = .Some("$mid")
+            let k = rt.host.slots.rtc_rtp_transceiver.at[m.0.ix].kind.clone()
+            rt.host.slots.rtc_peer_connection.at[this.ix].sections.push((k, m.0))
+        }
+        if !rt.host.slots.rtc_peer_connection.at[this.ix].channels.is_empty() && !rt.host.slots.rtc_peer_connection.at[this.ix].sections.any({ s => s.0 == "application" }) { rt.host.slots.rtc_peer_connection.at[this.ix].sections.push(("application", NO_HANDLE)) }
+    }
+    if after != before {
+        rt.host.slots.rtc_peer_connection.at[this.ix].signaling = base.own(after)
+        rtc_event(mut rt, this, "signalingstatechange")
+    }
+    if after == "stable" { rt.host.slots.rtc_peer_connection.at[this.ix].asked = false }
+    let target = wrap_rtc_peer_connection(mut rt, this)
+    if here && kind != "rollback" && rt.host.slots.rtc_peer_connection.at[this.ix].gathering == "new" && sdp.contains("\nm=") { win_job(mut rt, 35, [target, js.Value.int(0)], 0) }
+    if kind == "answer" && rt.host.slots.rtc_peer_connection.at[this.ix].ice == "new" { win_job(mut rt, 35, [target, js.Value.int(2)], 0) }
+}
+/// Gathering ends with nothing. After an answer the checks have nothing to check, and give up when Chrome does.
+priv fn rtc_turn(mut rt: js.Runtime, target: js.Value, step: i32) {
+    let this = Handle { ix: unwrap(rt, target).ix }
+    if rt.host.slots.rtc_peer_connection.at[this.ix].signaling == "closed" { return }
+    if step <= 1 {
+        rt.host.slots.rtc_peer_connection.at[this.ix].gathering = if step == 0 { "gathering" } else { "complete" }
+        let _ = fire_event(mut rt, unwrap(rt, target), "icegatheringstatechange", false, false, false)
+        if step == 0 { win_job(mut rt, 35, [target, js.Value.int(1)], 0); return }
+        let h = RTCPeerConnectionIceEvent_new(mut rt, "icecandidate", RTCPeerConnectionIceEventInit { base: EventInit {}, candidate: js.NULL })
+        let _ = dispatch_event(mut rt, unwrap(rt, target), h, true)
+        return
+    }
+    rt.host.slots.rtc_peer_connection.at[this.ix].ice = if step == 2 { "checking" } else { "failed" }
+    let _ = fire_event(mut rt, unwrap(rt, target), "iceconnectionstatechange", false, false, false)
+    rt.host.slots.rtc_peer_connection.at[this.ix].state = if step == 2 { "connecting" } else { "failed" }
+    let _ = fire_event(mut rt, unwrap(rt, target), "connectionstatechange", false, false, false)
+    if step == 2 { win_job(mut rt, 35, [target, js.Value.int(3)], 15000) }
+}
+pub fn RTCPeerConnection_set_local_description(mut rt: js.Runtime, this: Handle, description: js.Value) -> js.Value fails { js.Throw } { rtc_set(mut rt, this, description, true)?; js.UNDEFINED }
+pub fn RTCPeerConnection_set_remote_description(mut rt: js.Runtime, this: Handle, description: js.Value) -> js.Value fails { js.Throw } { rtc_set(mut rt, this, description, false)?; js.UNDEFINED }
+pub fn RTCPeerConnection_add_ice_candidate(mut rt: js.Runtime, this: Handle, candidate: js.Value) -> js.Value fails { js.Throw } {
+    rtc_open(mut rt, this, "addIceCandidate")?
+    if RTCPeerConnection_remote_description(rt, this).is_none() { fail win_error(mut rt, "InvalidStateError", "Failed to execute 'addIceCandidate' on 'RTCPeerConnection': The remote description was null") }
+    js.UNDEFINED
+}
+pub fn RTCPeerConnection_close(mut rt: js.Runtime, this: Handle) {
+    if rt.host.slots.rtc_peer_connection.at[this.ix].signaling == "closed" { return }
+    rt.host.slots.rtc_peer_connection.at[this.ix].signaling = "closed"
+    rt.host.slots.rtc_peer_connection.at[this.ix].ice = "closed"
+    rt.host.slots.rtc_peer_connection.at[this.ix].state = "closed"
+    let channels = rt.host.slots.rtc_peer_connection.at[this.ix].channels.clone()
+    for c in channels { RTCDataChannel_close(mut rt, c.0) }
+}
+pub fn RTCPeerConnection_get_stats(mut rt: js.Runtime, this: Handle, selector: js.Value) -> js.Value {
+    let o = rt.new_object()
+    win_text(mut rt, o, "id", "P")
+    let at = Performance_time_origin(rt) + Performance_now(rt)
+    win_put(mut rt, o, "timestamp", js.Value.num(at))
+    win_text(mut rt, o, "type", "peer-connection")
+    win_put(mut rt, o, "dataChannelsClosed", js.Value.int(0))
+    win_put(mut rt, o, "dataChannelsOpened", js.Value.int(0))
+    let h = add_rtc_stats_report(mut rt, RTCStatsReport { items: [("P", o)] })
+    wrap_rtc_stats_report(mut rt, h)
+}
+pub fn RTCStatsReport_pair_at(rt: js.Runtime, this: Handle, i: u32) -> Option<(str, js.Value)> {
+    let items: view Vec<(str, js.Value)> = rt.host.slots.rtc_stats_report.at[this.ix].items
+    if i.to_u64() < items.len() { .Some((items[i].0.clone(), items[i].1)) } else { .None }
+}
+pub fn RTCStatsReport_size(rt: js.Runtime, this: Handle) -> u32 { rt.host.slots.rtc_stats_report.at[this.ix].items.len().to_u32() }
+pub fn RTCStatsReport_get(rt: js.Runtime, this: Handle, key: str) -> js.Value { for x in rt.host.slots.rtc_stats_report.at[this.ix].items { if x.0 == key { return x.1 } }; js.UNDEFINED }
+pub fn RTCStatsReport_has(rt: js.Runtime, this: Handle, key: str) -> bool { RTCStatsReport_get(rt, this, key).is_object() }
+pub fn RTCPeerConnection_generate_certificate(mut rt: js.Runtime, algorithm: js.Value) -> js.Value fails { js.Throw } {
+    let name = if algorithm.is_object() { rtc_word(mut rt, algorithm, "name", "")? } else { rt.to_text(algorithm)? }
+    if !(name is "ECDSA" | "RSASSA-PKCS1-v1_5") { fail win_error(mut rt, "NotSupportedError", "Failed to execute 'generateCertificate' on 'RTCPeerConnection': Unsupported key params or expires value.") }
+    let print = rtc_print(mut rt)?
+    let expires = (Performance_time_origin(rt) + Performance_now(rt)).floor() + 2592000000.0
+    let h = add_rtc_certificate(mut rt, RTCCertificate { expires, print })
+    wrap_rtc_certificate(mut rt, h)
+}
+pub fn RTCCertificate_expires(rt: js.Runtime, this: Handle) -> u64 { rt.host.slots.rtc_certificate.at[this.ix].expires.to_u64() }
+pub fn RTCCertificate_get_fingerprints(mut rt: js.Runtime, this: Handle) -> Vec<js.Value> {
+    let o = rt.new_object()
+    let print = std.text.ascii_lower_str(rt.host.slots.rtc_certificate.at[this.ix].print)
+    win_text(mut rt, o, "algorithm", "sha-256")
+    win_text(mut rt, o, "value", print)
+    [o]
+}
+
+// -- The other objects ------------------------------------------------------------------------------
+
+pub fn RTCDataChannel_label(rt: js.Runtime, this: Handle) -> str { rt.host.slots.rtc_data_channel.at[this.ix].label.clone() }
+pub fn RTCDataChannel_ordered(rt: js.Runtime, this: Handle) -> bool { rt.host.slots.rtc_data_channel.at[this.ix].ordered }
+pub fn RTCDataChannel_max_packet_life_time(rt: js.Runtime, this: Handle) -> Option<u16> { rt.host.slots.rtc_data_channel.at[this.ix].life }
+pub fn RTCDataChannel_max_retransmits(rt: js.Runtime, this: Handle) -> Option<u16> { rt.host.slots.rtc_data_channel.at[this.ix].tries }
+pub fn RTCDataChannel_protocol(rt: js.Runtime, this: Handle) -> str { rt.host.slots.rtc_data_channel.at[this.ix].protocol.clone() }
+pub fn RTCDataChannel_negotiated(rt: js.Runtime, this: Handle) -> bool { rt.host.slots.rtc_data_channel.at[this.ix].negotiated }
+pub fn RTCDataChannel_id(rt: js.Runtime, this: Handle) -> Option<u16> { rt.host.slots.rtc_data_channel.at[this.ix].id }
+pub fn RTCDataChannel_ready_state(rt: js.Runtime, this: Handle) -> str { rt.host.slots.rtc_data_channel.at[this.ix].state.clone() }
+pub fn RTCDataChannel_buffered_amount() -> u32 { 0 }
+pub fn RTCDataChannel_buffered_amount_low_threshold(rt: js.Runtime, this: Handle) -> u32 { rt.host.slots.rtc_data_channel.at[this.ix].low }
+pub fn RTCDataChannel_set_buffered_amount_low_threshold(mut rt: js.Runtime, this: Handle, n: u32) { rt.host.slots.rtc_data_channel.at[this.ix].low = n }
+pub fn RTCDataChannel_binary_type(rt: js.Runtime, this: Handle) -> str { rt.host.slots.rtc_data_channel.at[this.ix].binary.clone() }
+pub fn RTCDataChannel_set_binary_type(mut rt: js.Runtime, this: Handle, x: str) { if x is "blob" | "arraybuffer" { rt.host.slots.rtc_data_channel.at[this.ix].binary = base.own(x) } }
+pub fn RTCDataChannel_reliable(rt: js.Runtime, this: Handle) -> bool { rt.host.slots.rtc_data_channel.at[this.ix].life is .None && rt.host.slots.rtc_data_channel.at[this.ix].tries is .None }
+pub fn RTCDataChannel_close(mut rt: js.Runtime, this: Handle) {
+    if rt.host.slots.rtc_data_channel.at[this.ix].state == "closed" { return }
+    rt.host.slots.rtc_data_channel.at[this.ix].state = "closed"
+    let target = wrap_rtc_data_channel(mut rt, this)
+    let h = Event_new(mut rt, "close", EventInit {})
+    let e = wrap_event(mut rt, h)
+    win_job(mut rt, 27, [target, e], 0)
+}
+pub fn RTCDataChannel_send(mut rt: js.Runtime, this: Handle, data: js.Value) fails { js.Throw } {
+    fail win_error(mut rt, "InvalidStateError", "Failed to execute 'send' on 'RTCDataChannel': RTCDataChannel.readyState is not 'open'")
+}
+pub fn RTCSessionDescription_new(mut rt: js.Runtime, init: js.Value) -> Handle fails { js.Throw } {
+    let kind = rtc_word(mut rt, init, "type", "")?
+    let sdp = rtc_word(mut rt, init, "sdp", "")?
+    add_rtc_session_description(mut rt, RTCSessionDescription { kind, sdp })
+}
+pub fn RTCSessionDescription_type(rt: js.Runtime, this: Handle) -> str { rt.host.slots.rtc_session_description.at[this.ix].kind.clone() }
+pub fn RTCSessionDescription_sdp(rt: js.Runtime, this: Handle) -> str { rt.host.slots.rtc_session_description.at[this.ix].sdp.clone() }
+pub fn RTCSessionDescription_to_json(mut rt: js.Runtime, this: Handle) -> js.Value {
+    let d = rt.host.slots.rtc_session_description.at[this.ix].clone()
+    rtc_init(mut rt, d.kind, d.sdp)
+}
+pub fn RTCIceCandidate_new(mut rt: js.Runtime, init: js.Value) -> Handle fails { js.Throw } {
+    let c = RTCIceCandidate { text: rtc_word(mut rt, init, "candidate", "")? }
+    if init.is_object() {
+        let mid = rt.get_str(init, "sdpMid")?
+        if !mid.is_undefined() && !mid.is_null() { c.mid = .Some(rt.to_text(mid)?) }
+        let line = rt.get_str(init, "sdpMLineIndex")?
+        if !line.is_undefined() && !line.is_null() { c.line = .Some(rt.to_uint32(line)?.to_u16()) }
+        let user = rt.get_str(init, "usernameFragment")?
+        if !user.is_undefined() && !user.is_null() { c.user = .Some(rt.to_text(user)?) }
+    }
+    if c.mid is .None && c.line is .None { fail rt.type_error("Failed to construct 'RTCIceCandidate': sdpMid and sdpMLineIndex are both null.") }
+    add_rtc_ice_candidate(mut rt, move c)
+}
+/// `candidate:FOUNDATION COMPONENT PROTOCOL PRIORITY ADDRESS PORT typ TYPE [NAME VALUE]...`
+priv fn candidate_part(rt: js.Runtime, this: Handle, at: u64) -> Option<str> {
+    let t = rt.host.slots.rtc_ice_candidate.at[this.ix].text.replace("candidate:", "")
+    let parts = t.split(" ")
+    if parts.len() < 8 { return .None }
+    .Some(parts[at].clone())
+}
+priv fn candidate_named(rt: js.Runtime, this: Handle, name: str) -> Option<str> {
+    let parts = rt.host.slots.rtc_ice_candidate.at[this.ix].text.split(" ")
+    for i in 0..parts.len() { if parts[i] == name && i + 1 < parts.len() { return .Some(parts[i + 1].clone()) } }
+    .None
+}
+priv fn small(x: Option<str>) -> Option<u16> { if x is .Some(t) { let n = std.num.parse_i64(t) ?? return .None; if n >= 0 && n < 65536 { .Some(n.to_u16()) } else { .None } } else { .None } }
+pub fn RTCIceCandidate_candidate(rt: js.Runtime, this: Handle) -> str { rt.host.slots.rtc_ice_candidate.at[this.ix].text.clone() }
+pub fn RTCIceCandidate_sdp_mid(rt: js.Runtime, this: Handle) -> Option<str> { rt.host.slots.rtc_ice_candidate.at[this.ix].mid.clone() }
+pub fn RTCIceCandidate_sdp_m_line_index(rt: js.Runtime, this: Handle) -> Option<u16> { rt.host.slots.rtc_ice_candidate.at[this.ix].line }
+pub fn RTCIceCandidate_foundation(rt: js.Runtime, this: Handle) -> Option<str> { candidate_part(rt, this, 0) }
+pub fn RTCIceCandidate_component(rt: js.Runtime, this: Handle) -> Option<str> { if candidate_part(rt, this, 1) is .Some(c) { .Some(if c == "1" { "rtp" } else { "rtcp" }) } else { .None } }
+pub fn RTCIceCandidate_protocol(rt: js.Runtime, this: Handle) -> Option<str> { candidate_part(rt, this, 2) }
+pub fn RTCIceCandidate_priority(rt: js.Runtime, this: Handle) -> Option<u32> { if candidate_part(rt, this, 3) is .Some(t) { let n = std.num.parse_i64(t) ?? return .None; if n >= 0 && n <= 0xffff_ffff { .Some(n.to_u32()) } else { .None } } else { .None } }
+pub fn RTCIceCandidate_address(rt: js.Runtime, this: Handle) -> Option<str> { candidate_part(rt, this, 4) }
+pub fn RTCIceCandidate_port(rt: js.Runtime, this: Handle) -> Option<u16> { small(candidate_part(rt, this, 5)) }
+pub fn RTCIceCandidate_type(rt: js.Runtime, this: Handle) -> Option<str> { candidate_named(rt, this, "typ") }
+pub fn RTCIceCandidate_tcp_type(rt: js.Runtime, this: Handle) -> Option<str> { candidate_named(rt, this, "tcptype") }
+pub fn RTCIceCandidate_related_address(rt: js.Runtime, this: Handle) -> Option<str> { candidate_named(rt, this, "raddr") }
+pub fn RTCIceCandidate_related_port(rt: js.Runtime, this: Handle) -> Option<u16> { small(candidate_named(rt, this, "rport")) }
+pub fn RTCIceCandidate_username_fragment(rt: js.Runtime, this: Handle) -> Option<str> { if rt.host.slots.rtc_ice_candidate.at[this.ix].user is .Some(u) { .Some(u.clone()) } else { candidate_named(rt, this, "ufrag") } }
+pub fn RTCIceCandidate_to_json(mut rt: js.Runtime, this: Handle) -> js.Value {
+    let c = rt.host.slots.rtc_ice_candidate.at[this.ix].clone()
+    let user = RTCIceCandidate_username_fragment(rt, this)
+    let o = rt.new_object()
+    win_text(mut rt, o, "candidate", c.text)
+    if c.mid is .Some(m) { win_text(mut rt, o, "sdpMid", m) } else { win_put(mut rt, o, "sdpMid", js.NULL) }
+    win_put(mut rt, o, "sdpMLineIndex", if c.line is .Some(n) { js.Value.int(n.to_i32()) } else { js.NULL })
+    if user is .Some(u) { win_text(mut rt, o, "usernameFragment", u) } else { win_put(mut rt, o, "usernameFragment", js.NULL) }
+    o
+}
+pub fn RTCPeerConnectionIceEvent_new(mut rt: js.Runtime, name: str, init: RTCPeerConnectionIceEventInit) -> Handle {
+    let h = new_event(mut rt, CLS_RTC_PEER_CONNECTION_ICE_EVENT, name, init.base)
+    let o = event_data(mut rt, h)
+    init.fill(mut rt, o)
+    h
+}
+pub fn RTCPeerConnectionIceEvent_candidate(mut rt: js.Runtime, this: Handle) -> js.Value { field_or(mut rt, this, "candidate", js.NULL) }
+pub fn RTCDataChannelEvent_new(mut rt: js.Runtime, name: str, init: RTCDataChannelEventInit) -> Handle {
+    let h = new_event(mut rt, CLS_RTC_DATA_CHANNEL_EVENT, name, init.base)
+    let o = event_data(mut rt, h)
+    init.fill(mut rt, o)
+    h
+}
+pub fn RTCDataChannelEvent_channel(mut rt: js.Runtime, this: Handle) -> js.Value { field_or(mut rt, this, "channel", js.NULL) }
+
+pub fn RTCRtpTransceiver_mid(rt: js.Runtime, this: Handle) -> Option<str> { rt.host.slots.rtc_rtp_transceiver.at[this.ix].mid.clone() }
+pub fn RTCRtpTransceiver_sender(rt: js.Runtime, this: Handle) -> Handle { rt.host.slots.rtc_rtp_transceiver.at[this.ix].sender }
+pub fn RTCRtpTransceiver_receiver(rt: js.Runtime, this: Handle) -> Handle { rt.host.slots.rtc_rtp_transceiver.at[this.ix].receiver }
+pub fn RTCRtpTransceiver_stopped(rt: js.Runtime, this: Handle) -> bool { rt.host.slots.rtc_rtp_transceiver.at[this.ix].stopped }
+pub fn RTCRtpTransceiver_direction(rt: js.Runtime, this: Handle) -> str { if RTCRtpTransceiver_stopped(rt, this) { "stopped" } else { rt.host.slots.rtc_rtp_transceiver.at[this.ix].direction.clone() } }
+pub fn RTCRtpTransceiver_set_direction(mut rt: js.Runtime, this: Handle, x: str) { if rtc_direction(x) { rt.host.slots.rtc_rtp_transceiver.at[this.ix].direction = base.own(x) } }
+pub fn RTCRtpTransceiver_current_direction(rt: js.Runtime, this: Handle) -> Option<str> { rt.host.slots.rtc_rtp_transceiver.at[this.ix].current.clone() }
+pub fn RTCRtpTransceiver_stop(mut rt: js.Runtime, this: Handle) { rt.host.slots.rtc_rtp_transceiver.at[this.ix].stopped = true }
+/// Nothing is captured here.
+pub fn RTCRtpSender_track() -> js.Value { js.NULL }
+pub fn RTCRtpReceiver_track(rt: js.Runtime, this: Handle) -> js.Value { rt.host.slots.rtc_rtp_receiver.at[this.ix].track }
+pub fn MediaStreamTrack_kind(rt: js.Runtime, this: Handle) -> str { rt.host.slots.media_stream_track.at[this.ix].kind.clone() }
+pub fn MediaStreamTrack_id(rt: js.Runtime, this: Handle) -> str { rt.host.slots.media_stream_track.at[this.ix].id.clone() }
+pub fn MediaStreamTrack_label(rt: js.Runtime, this: Handle) -> str { "remote ${rt.host.slots.media_stream_track.at[this.ix].kind}" }
+pub fn MediaStreamTrack_enabled(rt: js.Runtime, this: Handle) -> bool { rt.host.slots.media_stream_track.at[this.ix].enabled }
+pub fn MediaStreamTrack_set_enabled(mut rt: js.Runtime, this: Handle, on: bool) { rt.host.slots.media_stream_track.at[this.ix].enabled = on }
+pub fn MediaStreamTrack_muted() -> bool { true }
+pub fn MediaStreamTrack_ready_state(rt: js.Runtime, this: Handle) -> str { if rt.host.slots.media_stream_track.at[this.ix].ended { "ended" } else { "live" } }
+pub fn MediaStreamTrack_content_hint(rt: js.Runtime, this: Handle) -> str { rt.host.slots.media_stream_track.at[this.ix].hint.clone() }
+pub fn MediaStreamTrack_set_content_hint(mut rt: js.Runtime, this: Handle, x: str) {
+    let audio = rt.host.slots.media_stream_track.at[this.ix].kind == "audio"
+    if x == "" || (if audio { x is "speech" | "speech-recognition" | "music" } else { x is "motion" | "detail" | "text" }) { rt.host.slots.media_stream_track.at[this.ix].hint = base.own(x) }
+}
+pub fn MediaStreamTrack_clone(mut rt: js.Runtime, this: Handle) -> Handle fails { js.Throw } {
+    let t = rt.host.slots.media_stream_track.at[this.ix].clone()
+    t.id = Crypto_random_uuid(mut rt)?
+    add_media_stream_track(mut rt, move t)
+}
+pub fn MediaStreamTrack_get_capabilities(mut rt: js.Runtime) -> js.Value { rt.new_object() }
+pub fn MediaStreamTrack_get_constraints(mut rt: js.Runtime) -> js.Value { rt.new_object() }
+pub fn MediaStreamTrack_get_settings(mut rt: js.Runtime) -> js.Value { rt.new_object() }
+pub fn MediaStreamTrack_stop(mut rt: js.Runtime, this: Handle) { rt.host.slots.media_stream_track.at[this.ix].ended = true }
+pub fn RTCRtpSender_get_capabilities(mut rt: js.Runtime, kind: str) -> js.Value { rtc_capabilities(mut rt, kind) }
+pub fn RTCRtpReceiver_get_capabilities(mut rt: js.Runtime, kind: str) -> js.Value { rtc_capabilities(mut rt, kind) }
+priv fn rtc_capabilities(mut rt: js.Runtime, kind: str) -> js.Value {
+    if !(kind is "audio" | "video") { return js.NULL }
+    let audio = kind == "audio"
+    let o = rt.new_object()
+    let codecs = rt.new_array([])
+    win_put(mut rt, o, "codecs", codecs)
+    let repeats = false
+    for c in if audio { rtc_audio() } else { rtc_video() } {
+        let parts = c.name.split("/")
+        let e = rt.new_object()
+        if audio { win_put(mut rt, e, "channels", js.Value.int(if parts.len() > 2 { 2 } else { 1 })) }
+        win_put(mut rt, e, "clockRate", js.Value.num(std.num.parse_f64(parts[1]) ?? 0.0))
+        win_text(mut rt, e, "mimeType", "$kind/${parts[0]}")
+        if c.fmtp != "" && c.pt != 63 { win_text(mut rt, e, "sdpFmtpLine", c.fmtp) }
+        rt.array_push(codecs, e)
+        if c.again != 0 && !repeats {
+            repeats = true
+            let x = rt.new_object()
+            win_put(mut rt, x, "clockRate", js.Value.int(90000))
+            win_text(mut rt, x, "mimeType", "video/rtx")
+            rt.array_push(codecs, x)
+        }
+    }
+    let exts = rt.new_array([])
+    win_put(mut rt, o, "headerExtensions", exts)
+    let uris: Vec<str> = []
+    if audio { for x in RTC_AUDIO_EXTS { uris.push(base.own(x.1)) } } else { for x in RTC_VIDEO_EXTS { uris.push(base.own(x.1)) } }
+    for u in uris {
+        let e = rt.new_object()
+        win_text(mut rt, e, "direction", "sendrecv")
+        win_text(mut rt, e, "uri", u)
+        rt.array_push(exts, e)
+    }
+    o
+}

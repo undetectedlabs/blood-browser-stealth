@@ -116,10 +116,17 @@ See `tools/idl/test/sample.blood` for more signatures.
 ### Left out on purpose
 
 Pages test for these and then rely on them, so they stay away until they work:
-WebGPU, WebRTC, WebTransport, MediaSource, WebCodecs, XR, USB, Bluetooth, file
-pickers, push, view transitions, AudioContext. Also `Highlight` and
+WebTransport, MediaSource, WebCodecs, XR, Bluetooth, file pickers, push.
+Some are there because their honest answer without the thing is one that pages
+handle: `navigator.gpu` has no adapter, USB, Serial and HID have no devices
+(`absent.idl`), no payment app is installed, a `PressureObserver` hears nothing,
+no second window floats above the page, WebRTC gathers no address and connects to
+nothing, view transitions are skipped, and an `AudioContext` keeps time without a
+sound device while an `OfflineAudioContext` renders. Also `Highlight` and
 `CSS.highlights`: the registry is easy, but `::highlight()` isn't painted, and
-editors and search boxes that find it no longer mark anything themselves.
+editors and search boxes that find it no longer mark anything themselves. And
+`EditContext`: editors that find it take their text from it, and typing doesn't
+reach it here.
 
 ### Comparing with Chrome
 

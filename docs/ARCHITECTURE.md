@@ -189,7 +189,15 @@ A package may offer more. Changing one of these signatures needs every caller fi
 
 `web` caches styles and layout with the document version they were computed for. A script that reads geometry gets a fresh layout only when something changed.
 
-**User agent.** The default is `Mozilla/5.0 (…) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36 blood-browser/0.1`. The compatibility part is there because sites choose their scripts by it: with an unknown browser they serve bundles for browsers of ten years ago, or a notice to upgrade. Our own name stays in it, and the client hints name only us. We don't imitate Chrome beyond that (no `window.chrome`, for example). `--user-agent` changes it.
+**User agent.** `pkg/net/identity.blood` holds one identity: the frozen `Chrome/159.0.0.0` user agent, the brands of that release and its full version. Sites choose their scripts by it and compare its parts, so request headers (`Sec-CH-UA*`, over trustworthy connections), `navigator.userAgent`, `userAgentData`, `vendor`, the PDF viewer's plugins and `window.chrome` follow it, in windows, frames and workers. With a user agent of your own (`-A`, `Emulation.setUserAgentOverride`) no default hints are sent and `brands` is empty; pass `userAgentMetadata` to set them. `navigator.webdriver` is as in Chrome: false on a bare debugging port, true with `--enable-automation` and in WebDriver sessions. WebGL names a software rasterizer. Without a client's own numbers the screen is 1920×1080 with a panel, and the window has a toolbar.
+
+**Requests as Chrome sends them.** Headers go in the order Chrome 159 sends them to a local server. HTTP/2 connections open with Chrome's settings, window and stream priorities; `pkg/netio/hpack.blood` reads header blocks because `http.Hpack` can't keep the 64 KB table those settings allow. The ClientHello offers what stable Chrome's does, in its order, with GREASE and with extensions shuffled on every connection (`pkg/tls12/hello_tests.blood`). It has key shares for X25519MLKEM768 (`mlkem.blood`) and X25519. What a server may take up works: CBC suites (`cbc.blood`, without a padding oracle), Brotli certificates, HTTP/2 settings in the handshake. Stapled OCSP answers, certificate timestamps, trust anchors and replies to the GREASE ECH are read and left without effect.
+
+**Offers that can't be kept.** ML-DSA certificates can't be checked, and not every root that Chrome names is in every system's store: a host that answers with either is asked again without them. An image that comes as JPEG XL, which `Accept` names and nothing here decodes, is asked for again without it.
+
+**Compressed bodies.** `Decoding` passes on what the server has flushed when somebody reads along (`fetch`, `EventSource`): gzip by letting a copy of the decoder finish, Brotli and Zstandard by completing the stream so far. Others wait for the end.
+
+**Inspection without side effects.** Showing a logged value to a client reads nothing that scripts put into it (`Runtime.quiet_get`). V8 turns console arguments into text once, whether or not a client listens, and so does `touch_logged`.
 
 ## JavaScript engine (`pkg/engine/js`)
 

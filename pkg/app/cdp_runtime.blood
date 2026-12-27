@@ -342,6 +342,9 @@ priv fn source_name(text: str) -> str {
 
 priv fn runtime_command(mut c: Cdp, mut p: web.Page, session: u32, id: i64, method: str, v: std.json.Value) -> Option<str> fails { CdpError } {
     if j_bool(v, "userGesture", false) { p.user_gesture() }
+    // Windows opened by the client aren't blocked, but this is no user activation.
+    p.host.tools.client_call = true
+    defer { p.host.tools.client_call = false }
     match method {
         "Runtime.enable" => {
             let was = false

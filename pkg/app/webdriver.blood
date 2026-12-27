@@ -122,6 +122,8 @@ priv fn driver_config(args: [str], secret: str) -> CdpConfig fails { ApiError } 
     }
     let cfg = cdp_config(a, secret)?
     cfg.webdriver = true
+    cfg.page.automation = true
+    cfg.page.free_popups = true
     cfg.driver_base = prefix
     cfg.max_sessions = std.num.min(sessions,cfg.max_clients)
     if cfg.max_clients == 0 { fail bad("--max-clients must be positive") }

@@ -225,7 +225,7 @@ priv fn submit_form(mut rt: js.Runtime, form: base.NodeId, button: base.NodeId, 
         req.url = "${action[..stop]}?$query${action[end..]}"
     }
     if rt.host.tools.out.is_some() && submit_setting(rt.host.doc, form, button, "target") == "_blank" {
-        if rt.host.view.no_popups || !rt.host.o.scripts || rt.host.tops.len() >= MAX_WINDOWS { return }
+        if rt.host.view.no_popups || !rt.host.o.scripts || rt.host.tops.len() >= MAX_WINDOWS || popup_blocked(mut rt.host) { return }
         let rel = lower(ha(rt.host.doc, form, "rel"))
         let quiet = has_word(rel, "noreferrer")
         if quiet { req.referer_policy = "no-referrer" }

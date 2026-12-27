@@ -38,10 +38,11 @@ Browser control server, separate from the rendering API.
   --site-per-process  Show frames of other sites as targets of their own (they stay in the page's process)
   --disable-back-forward-cache  Disable the back/forward cache
   --enable-features=LIST, --disable-features=LIST  BackForwardCache and WebMCP are recognized
-  --enable-automation, --enable-unsafe-extension-debugging  Local launch only: request extension debugging
+  --enable-automation, --enable-unsafe-extension-debugging  Local launch only: request extension debugging. The first also sets navigator.webdriver
   --auto-open-devtools-for-tabs  Open the built-in inspector for new tabs
   --disable-extensions  Disable extension debugging
   --window-size=W,H  Initial viewport width and height
+  --disable-popup-blocking  Let scripts open windows without a click or a key
   --user-agent=TEXT  User-Agent
   --lang=TEXT  Language
   --proxy-server=URL  Proxy for page requests

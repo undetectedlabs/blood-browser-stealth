@@ -332,6 +332,8 @@ priv fn cdp_page(move io: net.Handle, open: std.json.Value, config: CdpPageConfi
     page.lend_sheet(mut window)
     page.host.tools.connect(out.share(), .Some(web.Relay.new(sinks.sink(), move events)))
     page.sync_hook = .Some(web.SyncHook { run: sync_network })
+    page.host.tools.automated = config.automation
+    page.host.tools.popup_blocking = !config.free_popups
     page.host.platform.pause_workers = true
     page.host.platform.model_context = config.model_context
     load_grants(mut page, open)

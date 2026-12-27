@@ -121,6 +121,8 @@ pub linear struct Tools {
     pub mobile: bool = false
     /// What `navigator.webdriver` and `hardwareConcurrency` say.
     pub automated: bool = true
+    pub popup_blocking: bool = false
+    pub client_call: bool = false
     pub cores: u64 = 8
     /// `document.cookie` is empty and keeps nothing.
     pub no_cookies: bool = false

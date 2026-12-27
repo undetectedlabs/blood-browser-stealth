@@ -142,6 +142,11 @@ priv struct CdpPageConfig {
     width: u32 = 800
     height: u32 = 600
     user_agent: str = ""
+    /// `navigator.webdriver`: for WebDriver sessions and `--enable-automation`, as in Chrome. Not for a bare debugging port.
+    automation: bool = false
+    /// A window that scripts open without a person's click, as Chrome's popup blocker has it. WebDriver sessions and
+    /// `--disable-popup-blocking` allow it.
+    free_popups: bool = false
     language: str = ""
     proxy: str = ""
     no_proxy: str = ""

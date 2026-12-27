@@ -53,7 +53,11 @@ priv fn cdp_config(args: [str], secret: str) -> CdpConfig fails { ApiError } {
         match name {
             "--port" | "--remote-debugging-port" => { c.port = number_in(name, value, 65_535)?.to_u16(); c.port_given = true }
             "--remote-debugging-pipe" => c.pipe = true
-            "--enable-automation" | "--enable-unsafe-extension-debugging" => if !serve { automation = true }
+            "--enable-automation" | "--enable-unsafe-extension-debugging" => {
+                if name == "--enable-automation" { c.page.automation = true }
+                if !serve { automation = true }
+            }
+            "--disable-popup-blocking" => c.page.free_popups = true
             "--auto-open-devtools-for-tabs" => c.auto_inspect = true
             "--disable-extensions" => extensions_disabled = true
             "--remote-debugging-address" | "--host" => c.host = if value == "localhost" { "127.0.0.1" } else { value.replace("[", "").replace("]", "") }

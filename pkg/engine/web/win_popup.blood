@@ -223,7 +223,7 @@ pub fn Window_open(mut rt: js.Runtime, url: str, target: str, features: str) -> 
             return peer_window(mut rt, doc)?
         }
     }
-    if rt.host.view.no_popups || rt.host.view.leaving || !rt.host.o.scripts { rt.host.note("window.open blocked: $to"); return js.NULL }
+    if rt.host.view.no_popups || rt.host.view.leaving || !rt.host.o.scripts || popup_blocked(mut rt.host) { rt.host.note("window.open blocked: $to"); return js.NULL }
     let name = if blank { "" } else { base.own(target) }
     if f.apart { open_apart(mut rt.host, if to.is_empty() { "about:blank" } else { to }, f.quiet, name); return js.NULL }
     if rt.host.tops.len() >= MAX_WINDOWS { rt.host.note("window.open blocked: too many windows"); return js.NULL }
@@ -240,6 +240,9 @@ pub fn Window_open(mut rt: js.Runtime, url: str, target: str, features: str) -> 
     peer_window(mut rt, context)?
 }
 
+/// Each window costs a click or a key, where popups are blocked.
+priv fn popup_blocked(mut h: Host) -> bool { h.tools.popup_blocking && !h.tools.client_call && !take_activation(mut h) }
+
 /// Follow a link with a `target` to another window. False when it's for this one.
 priv fn follow_elsewhere(mut rt: js.Runtime, n: base.NodeId, url: str) -> bool {
     let raw = base.own(ha(rt.host.doc, n, "target"))
@@ -255,7 +258,7 @@ priv fn follow_elsewhere(mut rt: js.Runtime, n: base.NodeId, url: str) -> bool {
         if doc == rt.host.at { return false }
         if doc != NO_SLOT { if is_script_url(url) { send_script_url(mut rt.host, doc, url) } else { send_to(mut rt.host, doc, url) }; return true }
     }
-    if rt.host.view.no_popups { rt.host.note("popup blocked: $url"); return true }
+    if rt.host.view.no_popups || popup_blocked(mut rt.host) { rt.host.note("popup blocked: $url"); return true }
     let name = if blank { "" } else { target }
     if apart { open_apart(mut rt.host, url, quiet, name); return true }
     if rt.host.tops.len() >= MAX_WINDOWS || !rt.host.o.scripts { return true }

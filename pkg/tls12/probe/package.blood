@@ -3,5 +3,5 @@ Package {
     name: "tls12.probe"
     entry: "tls12.probe.main"
     caps: [.Fs, .Net, .Env, .Stdio, .Clock, .Random]
-    deps: [Dep { name: "tls12", caps: [.Fs] }, Dep { name: "tls", source: .Blood, caps: [.Fs] }]
+    deps: [Dep { name: "tls12", caps: [.Fs] }, Dep { name: "tls", source: .Git { url: "https://github.com/anomalyco/blood.git", tag: "v0.0.21", path: "pkg/tls" }, caps: [.Fs] }]
 }

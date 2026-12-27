@@ -1,5 +1,5 @@
 Package {
     name: "avif"
     caps: []
-    deps: [Dep { name: "image", source: .Blood }, Dep { name: "color", source: .Blood }]
+    deps: [Dep { name: "image", source: .Git { url: "https://github.com/anomalyco/blood.git", tag: "v0.0.21", path: "pkg/image" } }, Dep { name: "color", source: .Git { url: "https://github.com/anomalyco/blood.git", tag: "v0.0.21", path: "pkg/color" } }]
 }

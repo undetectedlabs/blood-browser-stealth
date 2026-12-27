@@ -5,5 +5,6 @@ Package {
     // `tls` declares `.Fs` for reading the system trust store. Nothing here names a host service.
     caps: [.Fs]
     test_caps: [.Fs, .Net, .Process, .Env, .Stdio, .Clock, .Random]
-    deps: [Dep { name: "tls", source: .Blood, caps: [.Fs] }]
+    deps: [Dep { name: "tls", source: .Git { url: "https://github.com/anomalyco/blood.git", tag: "v0.0.21", path: "pkg/tls" }, caps: [.Fs] }
+        Dep { name: "brotli", source: .Git { url: "https://github.com/anomalyco/blood.git", tag: "v0.0.21", path: "pkg/brotli" } }]
 }

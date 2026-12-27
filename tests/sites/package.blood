@@ -4,7 +4,7 @@ Package {
     caps: [.Clock, .Fs, .Net, .Process, .Env, .Random, .Scheduler, .Stdio]
     deps: [
         Dep { name: "engine" }, Dep { name: "html" }, Dep { name: "dom" }
-        Dep { name: "base" }, Dep { name: "raster" }, Dep { name: "image", source: .Blood }
+        Dep { name: "base" }, Dep { name: "raster" }, Dep { name: "image", source: .Git { url: "https://github.com/anomalyco/blood.git", tag: "v0.0.21", path: "pkg/image" } }
         Dep { name: "paint" }
         Dep { name: "net" }
         Dep { name: "netio", caps: [.Clock, .Fs, .Net, .Process, .Env, .Random, .Scheduler] }

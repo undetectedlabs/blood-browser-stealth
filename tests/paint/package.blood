@@ -6,6 +6,6 @@ Package {
     deps: [
         Dep { name: "base" }, Dep { name: "dom" }, Dep { name: "html" }, Dep { name: "css" }
         Dep { name: "layout" }, Dep { name: "fonts" }, Dep { name: "paint" }, Dep { name: "raster" }
-        Dep { name: "image", source: .Blood }
+        Dep { name: "image", source: .Git { url: "https://github.com/anomalyco/blood.git", tag: "v0.0.21", path: "pkg/image" } }
     ]
 }

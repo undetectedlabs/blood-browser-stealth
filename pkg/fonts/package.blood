@@ -2,5 +2,5 @@
 Package {
     name: "fonts"
     caps: []
-    deps: [Dep { name: "base" }, Dep { name: "raster" }, Dep { name: "brotli", source: .Blood }]
+    deps: [Dep { name: "base" }, Dep { name: "raster" }, Dep { name: "brotli", source: .Git { url: "https://github.com/anomalyco/blood.git", tag: "v0.0.21", path: "pkg/brotli" } }]
 }

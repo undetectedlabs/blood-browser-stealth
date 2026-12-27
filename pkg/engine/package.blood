@@ -10,7 +10,7 @@ Package {
         Dep { name: "unorm" }
         Dep { name: "webcrypto" }
         Dep { name: "webgl" }
-        Dep { name: "brotli", source: .Blood }
-        Dep { name: "image", source: .Blood }
+        Dep { name: "brotli", source: .Git { url: "https://github.com/anomalyco/blood.git", tag: "v0.0.21", path: "pkg/brotli" } }
+        Dep { name: "image", source: .Git { url: "https://github.com/anomalyco/blood.git", tag: "v0.0.21", path: "pkg/image" } }
     ]
 }

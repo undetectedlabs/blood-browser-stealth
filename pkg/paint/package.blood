@@ -5,6 +5,6 @@ Package {
     deps: [
         Dep { name: "avif" }
         Dep { name: "base" }, Dep { name: "dom" }, Dep { name: "css" }, Dep { name: "fonts" }, Dep { name: "raster" }
-        Dep { name: "layout" }, Dep { name: "image", source: .Blood }, Dep { name: "color", source: .Blood }
+        Dep { name: "layout" }, Dep { name: "image", source: .Git { url: "https://github.com/anomalyco/blood.git", tag: "v0.0.21", path: "pkg/image" } }, Dep { name: "color", source: .Git { url: "https://github.com/anomalyco/blood.git", tag: "v0.0.21", path: "pkg/color" } }
     ]
 }

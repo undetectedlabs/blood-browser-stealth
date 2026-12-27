@@ -157,7 +157,8 @@ pub const W_SPLIT: u32 = 524288
 priv const W_RUBY: u32 = 1048576
 priv const W_ANNOTATION: u32 = 2097152
 priv const W_UPRIGHT: u32 = 4194304
-priv const W_LISTBOX: u32 = 268435456
+/// A list box, or a native single-line menu with W_SCROLLER_TEXT.
+priv const W_SELECT: u32 = 268435456
 priv const W_SWATCH: u32 = 134217728
 priv const W_TICK: u32 = 8388608
 /// An inline image without a decoded header, displaying nonempty alternative text.

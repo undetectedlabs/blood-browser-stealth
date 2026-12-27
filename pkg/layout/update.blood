@@ -121,7 +121,7 @@ pub struct Retained {
 
 // Measuring a widget can both set and clear baseline flags. In
 // particular, textareas no longer carry W_SCROLLER_TEXT after prep.
-priv const W_WIDGET:u32 = W_SCROLLER_TEXT | W_LISTBOX | W_TICK | W_SWATCH
+priv const W_WIDGET:u32 = W_SCROLLER_TEXT | W_SELECT | W_TICK | W_SWATCH
 
 priv fn save_inputs(mut c:Ctx, move loans:Vec<(u32,u32)>,version:u64,move shared:Shared) {
     // First lines have styles that the next set of page styles would renumber.

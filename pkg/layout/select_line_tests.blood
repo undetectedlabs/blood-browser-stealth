@@ -15,3 +15,19 @@ test "single select without appearance uses the specified line height" {
         assert rect(t,native).h > 9.0 && rect(t,native).h < 32.0
     }
 }
+
+test "native single selects share a baseline regardless of line height" {
+    let p = page()
+    p.s.texts[0].line_height = .Normal
+    let root = add(mut p,0,style(.Block))
+    let plain = element(mut p,root,"select",style(.InlineBlock))
+    let text = text_style()
+    text.line_height = .Px(30.25)
+    p.s.texts.push(move text)
+    let other = style(.InlineBlock)
+    other.text = 1
+    let tall = element(mut p,root,"select",move other)
+    let t = solve(p)
+    assert rect(t,tall).h == rect(t,plain).h
+    assert rect(t,tall).y == rect(t,plain).y
+}

@@ -115,7 +115,7 @@ Rules that keep it whole: a command's function answers `Some(json)`, or `None` w
 - **Screenshots** in WebP are lossless; a `quality` below 100 only coarsens colours.
 - **Refused with an error**: vision deficiencies, automatic dark mode, sensors, idle state, virtual time, page scales other than 1, pausing in the debugger.
 - **Missing**: targets for cross-site frames (they stay in the page's target), prerendering, DevTools windows, installed web apps, WebMCP, WebRTC, WebTransport.
-- `Browser.getVersion` says `Chrome/151` because both libraries read a version there. The `User-Agent` stays the engine's own.
+- `Browser.getVersion` says `Chrome/159` because both libraries read a version there. It is the version of the default `User-Agent`, which `Browser.getVersion` reports too.
 
 ## Tests
 

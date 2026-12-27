@@ -18,6 +18,8 @@ pub fn install_bindings(mut rt: js.Runtime, worker: bool) {
     let mask = if worker { IN_WORKER } else { IN_WINDOW }
     let g = rt.global()
     let m = rt.host.bindings.modules[0]
+    // First, because the window's properties come in Chrome's order.
+    if !worker { install_chrome(mut rt) }
     let insecure = rt.host.doc.url.starts_with("http:") && !WindowOrWorkerGlobalScope_is_secure_context(rt.host.doc)
     for i in 1..IFACES.len() {
         let flags = IFACES[i].flags
@@ -42,12 +44,18 @@ pub fn install_bindings(mut rt: js.Runtime, worker: bool) {
     }
     gl_names(mut rt)
     install_console(mut rt)
+    if rt.host.o.scripts { hide_globals(mut rt) }
     if !worker {
         let p = prototype(mut rt, CLS_WINDOW)
         install_window_names(mut rt, p)
         rt.change_proto(g.ix(), p.ix())
         web.bind.members(mut rt, CLS_WINDOW, g, js.UNDEFINED, true)
     }
+}
+
+/// Shared memory is for isolated pages, which none is here, and the other is a proposal.
+priv fn hide_globals(mut rt: js.Runtime) {
+    for name in ["SharedArrayBuffer", "ShadowRealm"] { let k = rt.key(name); let _ = rt.delete(rt.global(), k) ?? false }
 }
 
 /// A script looks at the descriptor of a global that hasn't been made yet: it is made now, and seen as the plain

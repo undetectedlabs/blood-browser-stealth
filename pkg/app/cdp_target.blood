@@ -2,7 +2,7 @@
 namespace app
 
 /// What we say we are. Puppeteer and Playwright read the version for features they may use.
-pub const CDP_PRODUCT: str = "Chrome/151.0.0.0"
+pub const CDP_PRODUCT: str = "Chrome/159.0.0.0"
 
 /// The engine's own `User-Agent`: `net.DEFAULT_USER_AGENT`, which this package can name.
 priv const CDP_AGENT: str = net.DEFAULT_USER_AGENT

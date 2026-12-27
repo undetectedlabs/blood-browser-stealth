@@ -34,12 +34,7 @@ priv fn validate_hints(v: std.json.Value) fails { DriverError } {
 /// Only the explicitly overridden low-entropy values go on the wire.
 /// The high-entropy fields are available from navigator.userAgentData.
 priv fn hint_headers(mut headers: Vec<net.Header>, hints: std.json.Value) {
-    if !hints.is_object() {
-        put_header(mut headers,"Sec-CH-UA","\"blood-browser\";v=\"0\"")
-        put_header(mut headers,"Sec-CH-UA-Mobile","?0")
-        put_header(mut headers,"Sec-CH-UA-Platform","\"Linux\"")
-        return
-    }
+    if !hints.is_object() { return }
     if hints.get_view("brands") is .Some(brands) {
         let entries: Vec<str> = []
         for i in 0..brands.len() {

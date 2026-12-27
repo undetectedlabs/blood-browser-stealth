@@ -1,0 +1,79 @@
+/// `window.chrome` as an ordinary page in Chrome has it: no extension API, two old timing calls and the
+/// remains of hosted apps. Times are the document's own.
+namespace web
+
+priv fn install_chrome(mut rt: js.Runtime) {
+    let m = rt.add_mod(js.NativeMod { f: chrome_native })
+    let flags = js.WRITABLE | js.ENUMERABLE | js.CONFIGURABLE
+    let o = rt.new_object()
+    let key = rt.key("chrome")
+    rt.define_flags(rt.global(), key, o, js.WRITABLE | js.ENUMERABLE)
+    rt.install(o, m, [js.Def { name: "loadTimes", id: 1, flags }, js.Def { name: "csi", id: 2, flags }])
+    let app = rt.new_object()
+    win_put(mut rt, o, "app", app)
+    win_put(mut rt, app, "isInstalled", js.FALSE)
+    rt.install(app, m, [
+        js.Def { name: "getDetails", id: 3, flags }
+        js.Def { name: "getIsInstalled", id: 4, flags }
+        js.Def { name: "installState", id: 5, flags }
+        js.Def { name: "runningState", id: 6, flags }
+    ])
+    let states = rt.new_object()
+    win_put(mut rt, app, "InstallState", states)
+    for x in [("DISABLED", "disabled"), ("INSTALLED", "installed"), ("NOT_INSTALLED", "not_installed")] { win_text(mut rt, states, x.0, x.1) }
+    let running = rt.new_object()
+    win_put(mut rt, app, "RunningState", running)
+    for x in [("CANNOT_RUN", "cannot_run"), ("READY_TO_RUN", "ready_to_run"), ("RUNNING", "running")] { win_text(mut rt, running, x.0, x.1) }
+}
+
+priv fn chrome_native(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
+    let a = js.Args { base, argc }
+    rt.ret = match id {
+        1 => chrome_load_times(mut rt)
+        2 => chrome_csi(mut rt)
+        3 => js.NULL
+        4 => js.FALSE
+        5 => {
+            let done = rt.arg(a, 0)
+            let state = rt.str("not_installed")
+            if rt.is_callable(done) { win_job(mut rt, 5, [done, state], 0) }
+            js.UNDEFINED
+        }
+        _ => rt.str("cannot_run")
+    }
+    true
+}
+
+/// Seconds since 1970, 0 for what hasn't happened.
+priv fn chrome_time(rt: js.Runtime, t: f64) -> js.Value { js.Value.num(if t == 0.0 { 0.0 } else { (Performance_time_origin(rt) + t) / 1000.0 }) }
+
+priv fn chrome_load_times(mut rt: js.Runtime) -> js.Value {
+    let t = rt.host.platform.realm.timing.nav.clone()
+    let times = [
+        ("requestTime", js.Value.num(Performance_time_origin(rt) / 1000.0)), ("startLoadTime", js.Value.num(Performance_time_origin(rt) / 1000.0))
+        ("commitLoadTime", chrome_time(rt, t.response)), ("finishDocumentLoadTime", chrome_time(rt, rt.host.platform.realm.timing.content_end))
+        ("finishLoadTime", chrome_time(rt, rt.host.platform.realm.timing.load_end)), ("firstPaintTime", js.Value.num(0.0)), ("firstPaintAfterLoadTime", js.Value.num(0.0))
+    ]
+    let o = rt.new_object()
+    for x in times { win_put(mut rt, o, x.0, x.1) }
+    let h2 = t.protocol == "h2"
+    let secure = rt.host.doc.url.starts_with("https:")
+    win_text(mut rt, o, "navigationType", "Other")
+    win_put(mut rt, o, "wasFetchedViaSpdy", if h2 { js.TRUE } else { js.FALSE })
+    win_put(mut rt, o, "wasNpnNegotiated", if secure { js.TRUE } else { js.FALSE })
+    win_text(mut rt, o, "npnNegotiatedProtocol", if h2 { "h2" } else if secure { "http/1.1" } else { "unknown" })
+    win_put(mut rt, o, "wasAlternateProtocolAvailable", js.FALSE)
+    win_text(mut rt, o, "connectionInfo", if h2 { "h2" } else { "http/1.1" })
+    o
+}
+
+priv fn chrome_csi(mut rt: js.Runtime) -> js.Value {
+    let start = Performance_time_origin(rt).floor()
+    let done = rt.host.platform.realm.timing.load_end
+    let o = rt.new_object()
+    win_put(mut rt, o, "startE", js.Value.num(start))
+    win_put(mut rt, o, "onloadT", js.Value.num(if done == 0.0 { 0.0 } else { (start + done).floor() }))
+    win_put(mut rt, o, "pageT", js.Value.num(Performance_now(rt)))
+    win_put(mut rt, o, "tran", js.Value.int(15))
+    o
+}

@@ -1,6 +1,5 @@
 /// The headers a request carries, in the order and with the values Chrome gives each kind of
-/// request. What we are not is not claimed: there are no `Sec-CH-UA` headers unless the caller
-/// adds them, and the default `User-Agent` names this browser.
+/// request. The `Sec-CH-UA` headers go with the default `User-Agent` only: a caller with another one adds its own.
 namespace net
 
 /// scheme, host and port the way origins compare. "null" for anything without one.
@@ -31,15 +30,18 @@ pub struct HeaderInput {
     pub origin: view str
     pub cookie: view str
     pub h2: bool
+    /// Leave `image/jxl` out of `Accept`: the server sent one.
+    pub no_jxl: bool = false
     /// Validators and `Cache-Control` for a cached copy.
     pub extra: view Vec<net.Header>
 }
 
+/// As Chrome 159. What comes as image/jxl is asked for again without it (`Io.job_head`).
 pub fn accept_for(d: net.Dest) -> str {
     match d {
-        .Document | .Frame => "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        .Document | .Frame => "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
         .Style => "text/css,*/*;q=0.1"
-        .Image => "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"
+        .Image => "image/jxl,image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"
         _ => "*/*"
     }
 }
@@ -59,8 +61,8 @@ priv fn fetch_mode(m: net.Mode, d: net.Dest) -> str {
 
 priv fn priority_for(d: net.Dest) -> str {
     match d {
-        .Document | .Frame => "u=0, i", .Style => "u=0", .Script => "u=1", .Font => "u=1"
-        .Image => "u=2, i", .Fetch | .Xhr => "u=1, i", _ => ""
+        .Document | .Frame => "u=0, i", .Style => "u=0", .Script => "u=1", .Font => "u=0"
+        .Image => "u=2, i", .Fetch | .Xhr => "u=1, i", .Worker => "u=4, i", _ => ""
     }
 }
 
@@ -82,6 +84,14 @@ pub fn referer_for(page: std.url.Url, url: std.url.Url) -> str {
 priv fn has_header(h: Vec<net.Header>, name: str) -> bool {
     for i in 0..h.len() { if std.text.eq_ignore_ascii_case(h[i].name, name) { return true } }
     false
+}
+
+/// Whether the caller sends another user agent than ours.
+priv fn names_agent(i: HeaderInput) -> bool {
+    let other = !i.config.user_agent.is_empty() && i.config.user_agent != DEFAULT_USER_AGENT
+    for h in i.config.headers { if std.text.eq_ignore_ascii_case(h.name, "user-agent") { other = h.value != DEFAULT_USER_AGENT } }
+    for h in i.req.headers { if std.text.eq_ignore_ascii_case(h.name, "user-agent") { other = h.value != DEFAULT_USER_AGENT } }
+    other
 }
 
 /// Whether a caller's header can go on the wire as given.
@@ -124,11 +134,20 @@ pub fn request_headers(i: HeaderInput) -> Vec<net.Header> {
             }
         }
     }
+    // Chrome fetches the script of a worker without them.
+    if secure && i.req.dest != .WebSocket && i.req.dest != .Worker && !names_agent(i) {
+        let brands: Vec<str> = []
+        for b in default_brands() { brands.push("\"${b.0}\";v=\"${b.1}\"") }
+        mine.push(net.Header { name: "sec-ch-ua", value: std.text.join(brands, ", ") })
+        mine.push(net.Header { name: "sec-ch-ua-mobile", value: "?0" })
+        mine.push(net.Header { name: "sec-ch-ua-platform", value: "\"$HINT_PLATFORM\"" })
+    }
     if nav { mine.push(net.Header { name: "upgrade-insecure-requests", value: "1" }) }
     mine.push(net.Header { name: "user-agent", value: if i.config.user_agent.is_empty() { DEFAULT_USER_AGENT } else { net.own(i.config.user_agent) } })
     let accept = if i.config.prefer_markdown && i.req.dest is .Document {
         "text/markdown, text/html;q=0.9, */*;q=0.8"
     } else { accept_for(i.req.dest) }
+    if i.no_jxl { accept = accept.replace("image/jxl,", "") }
     mine.push(net.Header { name: "accept", value: move accept })
     if !i.origin.is_empty() { mine.push(net.Header { name: "origin", value: net.own(i.origin) }) }
     if secure {
@@ -142,11 +161,9 @@ pub fn request_headers(i: HeaderInput) -> Vec<net.Header> {
         let r = request_referer(i.req,p,i.url)
         if !r.is_empty() { mine.push(net.Header { name: "referer", value: move r }) }
     }
-    // Brotli and Zstandard only over TLS, where no old middlebox can mangle them, and not for a
-    // stream a script reads: they are decoded at the end.
-    let live = i.req.stream && (i.req.dest == .Fetch || i.req.dest == .Xhr)
+    // Brotli and Zstandard only over TLS, where no old middlebox can mangle them.
     let ranged = i.req.headers.any({ h => std.text.eq_ignore_ascii_case(h.name,"range") })
-    mine.push(net.Header { name: "accept-encoding", value: if ranged { "identity" } else if secure && !live { "gzip, deflate, br, zstd" } else if live { "gzip" } else { "gzip, deflate" } })
+    mine.push(net.Header { name: "accept-encoding", value: if ranged { "identity" } else if secure { "gzip, deflate, br, zstd" } else { "gzip, deflate" } })
     if !i.config.accept_language.is_empty() { mine.push(net.Header { name: "accept-language", value: net.own(i.config.accept_language) }) }
     if !i.cookie.is_empty() { mine.push(net.Header { name: "cookie", value: net.own(i.cookie) }) }
     if i.h2 {
@@ -172,6 +189,25 @@ pub fn request_headers(i: HeaderInput) -> Vec<net.Header> {
     for h in i.config.headers {
         if !client_reserved(net.lower(h.name), i.h2) { add_header(mut out, h, true) }
     }
+    in_order(move out, nav, i.req.dest)
+}
+
+/// The places of the usual headers, as Chrome 159 sent them to a local server. A script's own go among them ("*"), where
+/// Chrome's hash of their names has them.
+priv fn in_order(move all: Vec<net.Header>, nav: bool, dest: net.Dest) -> Vec<net.Header> {
+    let typed = has_header(all, "content-type")
+    let first = if nav { "content-length cache-control sec-ch-ua sec-ch-ua-mobile sec-ch-ua-platform upgrade-insecure-requests content-type user-agent origin * accept" }
+        else if dest == .Worker { "accept" }
+        else if typed { "content-length sec-ch-ua-platform user-agent * sec-ch-ua content-type sec-ch-ua-mobile accept origin" }
+        else if dest == .Script || dest == .Font { "origin sec-ch-ua-platform user-agent * sec-ch-ua sec-ch-ua-mobile accept" }
+        else { "content-length sec-ch-ua-platform user-agent * sec-ch-ua sec-ch-ua-mobile accept origin" }
+    let order = "$first sec-fetch-site sec-fetch-mode sec-fetch-user sec-fetch-dest referer user-agent accept-encoding accept-language cookie priority"
+    let known = order.split(" ")
+    let out: Vec<net.Header> = []
+    for name in known {
+        for h in all { if (h.name == name || name == "*" && !known.contains(h.name)) && !has_header(out, h.name) { out.push(h.clone()) } }
+    }
+    for h in move all { if !has_header(out, h.name) { out.push(move h) } }
     out
 }
 

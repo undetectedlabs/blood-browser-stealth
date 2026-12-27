@@ -212,7 +212,7 @@ pub fn Io.job_headers(mut io: Io, ji: u64, h2: bool) -> Vec<net.Header> {
     if io.jobs[ji].req.cookies is .Some(own) { cookie = own.clone() }
     request_headers(HeaderInput {
         url: io.jobs[ji].url, req: io.jobs[ji].req, method: io.jobs[ji].method, config: io.config, page: io.jobs[ji].page
-        rel: io.jobs[ji].rel, origin, cookie, h2, extra: io.jobs[ji].extra
+        rel: io.jobs[ji].rel, origin, cookie, h2, no_jxl: io.jobs[ji].no_jxl, extra: io.jobs[ji].extra
     })
 }
 
@@ -366,6 +366,12 @@ pub fn Io.job_head(mut io: Io, j: u32, status: u16, reason: str, headers: Vec<ne
     if io.jobs[ji].cors {
         if cors_refusal(headers, io.job_origin(ji), io.jobs[ji].req.credentials) is .Some(why) { io.job_fail(j, .Cors, why); return false }
     }
+    if unread_jxl(io.jobs[ji], status, headers) {
+        io.jobs[ji].no_jxl = true
+        io.jobs[ji].conn = NONE
+        io.job_queue(j)
+        return false
+    }
     io.jobs[ji].keep = []
     if status != 204 && status != 304 && io.jobs[ji].method != "HEAD" && header_get(headers, "content-length") is .Some(n) {
         if (std.num.parse_u64(n) ?? 0) > io.config.max_body { io.job_fail(j, .TooLarge, "the answer is larger than allowed ($n bytes)"); return false }
@@ -380,6 +386,12 @@ pub fn Io.job_head(mut io: Io, j: u32, status: u16, reason: str, headers: Vec<ne
     io.emit_head(ji, status, reason, headers, protocol)
     if !io.jobs[ji].hollow { io.cache_begin(ji, status, reason, headers) }
     true
+}
+
+/// `Accept` names JPEG XL as Chrome 159's does, and nothing here decodes it: such an answer is asked for again without it.
+priv fn unread_jxl(job: Job, status: u16, headers: Vec<net.Header>) -> bool {
+    status == 200 && !job.no_jxl && job.method == "GET" && job.req.dest is .Image | .Document | .Frame
+        && net.lower(header_all(headers, "content-type")).trim().starts_with("image/jxl")
 }
 
 /// Whether what the page gets is a CORS-opaque answer.

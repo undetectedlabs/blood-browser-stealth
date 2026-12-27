@@ -19,6 +19,8 @@ priv fn install_window_core(mut rt: js.Runtime) {
 priv fn initialize_realm(mut rt: js.Runtime) {
     let creating = now()
     if rt.host.bindings.proto.is_empty() { install_window_core(mut rt) }
+    // A realm made ahead of its page didn't know that scripts would run.
+    else if rt.host.o.scripts { hide_globals(mut rt) }
     // Controlled pages have a larger limit.
     // The limit on the whole process (js.PAGE_LIMIT) is what keeps a page in bounds. This one only stops a script
     // that hoards: the syntax of a large site's own scripts can take 200 MB.

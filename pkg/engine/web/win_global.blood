@@ -64,14 +64,12 @@ pub fn NavigatorID_user_agent(rt: js.Runtime) -> str {
     if rt.host.tools.agent.is_empty() { net.DEFAULT_USER_AGENT } else { rt.host.tools.agent.clone() }
 }
 pub fn NavigatorID_platform(rt: js.Runtime) -> str {
-    ua_text(rt,"platform",if rt.host.tools.platform.is_empty() { net.DEFAULT_PLATFORM } else { rt.host.tools.platform.clone() })
+    if rt.host.tools.platform.is_empty() { net.DEFAULT_PLATFORM } else { rt.host.tools.platform.clone() }
 }
-pub fn NavigatorID_oscpu() -> str { if std.os.target() is .MacOs { "Intel Mac OS X 10.15" } else { net.DEFAULT_PLATFORM } }
 pub fn NavigatorID_product() -> str { "Gecko" }
 pub fn NavigatorID_product_sub() -> str { "20030107" }
-pub fn NavigatorID_vendor() -> str { "" }
+pub fn NavigatorID_vendor() -> str { "Google Inc." }
 pub fn NavigatorID_vendor_sub() -> str { "" }
-pub fn NavigatorID_taint_enabled() -> bool { false }
 pub fn NavigatorLanguage_language(rt: js.Runtime) -> str { if rt.host.tools.language.is_empty() { "en-US" } else { rt.host.tools.language.clone() } }
 pub fn NavigatorLanguage_languages(rt: js.Runtime) -> Vec<str> {
     let t = rt.host.tools
@@ -80,12 +78,17 @@ pub fn NavigatorLanguage_languages(rt: js.Runtime) -> Vec<str> {
 }
 pub fn NavigatorOnLine_on_line(rt: js.Runtime) -> bool { !rt.host.tools.offline }
 pub fn NavigatorConcurrentHardware_hardware_concurrency(rt: js.Runtime) -> u64 { rt.host.tools.cores }
+/// How much a page may ask of this machine, by Chrome's steps.
+pub fn Navigator_cpu_performance(rt: js.Runtime) -> u16 {
+    let n = rt.host.tools.cores
+    if n < 2 { 1 } else if n < 4 { 2 } else if n < 11 { 3 } else { 4 }
+}
 /// Whether a program controls this page: https://w3c.github.io/webdriver/#interface.
 pub fn NavigatorAutomationInformation_webdriver(rt: js.Runtime) -> bool { rt.host.tools.on && rt.host.tools.automated }
 pub fn Navigator_max_touch_points(rt: js.Runtime) -> i32 { if rt.host.tools.touch { rt.host.tools.max_touch_points } else { 0 } }
 pub fn NavigatorCookies_cookie_enabled(rt: js.Runtime) -> bool { rt.host.io.waker.is_some() }
 pub fn NavigatorPlugins_java_enabled() -> bool { false }
-pub fn NavigatorPlugins_pdf_viewer_enabled() -> bool { false }
+pub fn NavigatorPlugins_pdf_viewer_enabled() -> bool { true }
 
 pub fn Window_screen(mut rt: js.Runtime) -> js.Value { win_object(mut rt, CLS_SCREEN) }
 priv fn told_screen(rt: js.Runtime) -> base.Size {

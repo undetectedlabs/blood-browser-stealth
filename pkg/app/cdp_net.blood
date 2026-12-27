@@ -603,7 +603,7 @@ priv fn find_request(c: Cdp, name: str) -> Option<u64> {
 /// Headers the I/O thread adds to every request.
 priv fn send_headers(c: Cdp, p: web.Page) {
     let all: Vec<net.Header> = c.net.extra.clone()
-    if c.driver.session != 0 { hint_headers(mut all,p.host.tools.client_hints) }
+    hint_headers(mut all,p.host.tools.client_hints)
     if c.net.user_agent != "" { put_header(mut all, "User-Agent", c.net.user_agent) }
     if c.net.language != "" { put_header(mut all, "Accept-Language", c.net.language) }
     p.host.io.send(.SetHeaders(move all))
@@ -631,6 +631,7 @@ priv fn network_command(mut c: Cdp, mut p: web.Page, session: u32, method: str, 
             c.net.user_agent = j_str(v, "userAgent")
             c.net.language = j_str(v, "acceptLanguage")
             set_agent(mut p, c.agent(), c.net.language, j_str(v, "platform"))
+            p.host.tools.client_hints = j_at(v, "userAgentMetadata")
             send_headers(c, p)
         }
         "Network.overrideNetworkState" => {

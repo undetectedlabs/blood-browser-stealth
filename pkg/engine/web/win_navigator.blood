@@ -21,9 +21,11 @@ priv fn ua_bool(rt: js.Runtime, key: str) -> bool {
 }
 
 pub fn NavigatorUAData_mobile(rt: js.Runtime) -> bool { ua_bool(rt,"mobile") }
-pub fn NavigatorUAData_platform(rt: js.Runtime) -> str { ua_text(rt,"platform","Linux") }
+/// Nothing is known of the browser behind a user agent that a client gave without hints.
+priv fn own_agent(rt: js.Runtime) -> bool { rt.host.tools.agent.is_empty() || rt.host.tools.agent == net.DEFAULT_USER_AGENT }
+pub fn NavigatorUAData_platform(rt: js.Runtime) -> str { ua_text(rt,"platform",if own_agent(rt) { net.HINT_PLATFORM } else { "" }) }
 
-priv fn ua_brands(mut rt: js.Runtime, key: str, version: str) -> js.Value {
+priv fn ua_brands(mut rt: js.Runtime, key: str) -> js.Value {
     let list: Vec<js.Value> = []
     let supplied = rt.host.tools.client_hints.get_view(key).is_some()
     if supplied {
@@ -39,16 +41,18 @@ priv fn ua_brands(mut rt: js.Runtime, key: str, version: str) -> js.Value {
                 list.push(entry)
             }
         }
-    } else {
-        let b = rt.new_object()
-        win_text(mut rt,b,"brand","blood-browser")
-        win_text(mut rt,b,"version",version)
-        list.push(b)
+    } else if own_agent(rt) {
+        for b in net.default_brands() {
+            let entry = rt.new_object()
+            win_text(mut rt,entry,"brand",b.0)
+            win_text(mut rt,entry,"version",if key == "brands" { b.1 } else { b.2 })
+            list.push(entry)
+        }
     }
     web.bind.array(mut rt,move list,key == "brands")
 }
 
-pub fn NavigatorUAData_brands(mut rt: js.Runtime) -> js.Value { ua_brands(mut rt,"brands","0") }
+pub fn NavigatorUAData_brands(mut rt: js.Runtime) -> js.Value { ua_brands(mut rt,"brands") }
 
 pub fn NavigatorUAData_to_json(mut rt: js.Runtime) -> js.Value {
     let o = rt.new_object()
@@ -62,14 +66,14 @@ pub fn NavigatorUAData_to_json(mut rt: js.Runtime) -> js.Value {
 }
 pub fn NavigatorUAData_get_high_entropy_values(mut rt: js.Runtime, hints: Vec<str>) -> js.Value {
     let o = NavigatorUAData_to_json(mut rt)
-    for pair in [("architecture","x86"),("bitness","64"),("platformVersion",""),("model",""),("uaFullVersion","0.1")] {
+    for pair in [("architecture","x86"),("bitness","64"),("platformVersion",""),("model",""),("uaFullVersion",ua_text(rt,"fullVersion",if own_agent(rt) { net.FULL_VERSION } else { "" }))] {
         if hints.contains(pair.0) {
             let text = ua_text(rt,pair.0,pair.1)
             win_text(mut rt,o,pair.0,text)
         }
     }
     if hints.contains("fullVersionList") {
-        let versions = ua_brands(mut rt,"fullVersionList","0.1")
+        let versions = ua_brands(mut rt,"fullVersionList")
         win_put(mut rt,o,"fullVersionList",versions)
     }
     if hints.contains("wow64") {

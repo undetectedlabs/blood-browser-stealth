@@ -78,10 +78,13 @@ priv fn media_info(mut rt: js.Runtime, video: Option<MediaVideoConfiguration>, a
     if video is .None && audio is .None { fail rt.type_error("The configuration dictionary has neither |video| nor |audio| specified and needs at least one of them.") }
     if video is .Some(v) && !media_type("video", v.content_type) { fail rt.type_error("The video configuration dictionary is not valid.") }
     if audio is .Some(a) && !media_type("audio", a.content_type) { fail rt.type_error("The audio configuration dictionary is not valid.") }
+    // The same answer as `canPlayType`. Nothing here is encoded.
+    let known = decoding && (if video is .Some(v) { HTMLMediaElement_can_play_type(v.content_type) != "" } else { true }) && (if audio is .Some(a) { HTMLMediaElement_can_play_type(a.content_type) != "" } else { true })
+    let yes = if known { js.TRUE } else { js.FALSE }
     let o = rt.new_object()
-    win_put(mut rt, o, "powerEfficient", js.FALSE)
-    win_put(mut rt, o, "smooth", js.FALSE)
-    win_put(mut rt, o, "supported", js.FALSE)
+    win_put(mut rt, o, "powerEfficient", if known && video is .None { js.TRUE } else { js.FALSE })
+    win_put(mut rt, o, "smooth", yes)
+    win_put(mut rt, o, "supported", yes)
     if decoding { win_put(mut rt, o, "keySystemAccess", js.NULL) }
     o
 }

@@ -1529,11 +1529,6 @@ interface mixin NavigatorID {
   [Exposed=Window] readonly attribute DOMString vendorSub; // constant ""
 };
 
-partial interface mixin NavigatorID {
-  [Exposed=Window] boolean taintEnabled(); // constant false
-  [Exposed=Window] readonly attribute DOMString oscpu;
-};
-
 interface mixin NavigatorLanguage {
   readonly attribute DOMString language;
   readonly attribute FrozenArray<DOMString> languages;
@@ -1575,6 +1570,9 @@ interface mixin NavigatorAutomationInformation {
 };
 
 Navigator includes NavigatorAutomationInformation;
+
+// https://wicg.github.io/cpu-performance/
+partial interface Navigator { readonly attribute unsigned short cpuPerformance; };
 
 interface mixin NavigatorConcurrentHardware {
   readonly attribute unsigned long long hardwareConcurrency;

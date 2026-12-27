@@ -19,6 +19,7 @@ test "navigation order, fetch metadata, referrer policy and header boundaries" {
     })
     assert headers[0].name == "upgrade-insecure-requests" && headers[1].value == "Chosen"
     assert headers[2].name == "accept" && headers[2].value.starts_with("text/html")
+    assert headers[headers.len() - 2].name == "accept-language"
     assert header_all(headers, "sec-fetch-site") == "same-site"
     assert header_all(headers, "sec-fetch-dest") == "document"
     assert !has_header(headers, "host") && !has_header(headers, "x-test")
@@ -178,4 +179,58 @@ test "Markdown preference only affects the main request and explicit Accept wins
     let req = Request { url:url.text.clone(), dest:.Document }
     let headers = request_headers(HeaderInput { url, req, method:"GET", config:cfg, page, rel:.Same, origin:"", cookie:"", h2:true, extra })
     assert header_all(headers, "accept") == "text/plain"
+}
+
+priv fn sent_by(address: str, cfg: Config) -> Vec<Header> {
+    let url = std.url.parse(address) ?? return []
+    let req = Request { url: url.text.clone(), mode: .Navigate, dest: .Document }
+    let page: Option<std.url.Url> = .None
+    let extra: Vec<Header> = []
+    request_headers(HeaderInput { url, req, method: "GET", config: cfg, page, rel: .Cross, origin: "", cookie: "", h2: true, extra })
+}
+
+test "client hints go with our own user agent, over trustworthy connections only" {
+    let own = sent_by("https://a.test/", Config {})
+    assert own[0].name == "sec-ch-ua" && own[1].name == "sec-ch-ua-mobile" && own[2].name == "sec-ch-ua-platform" && own[3].name == "upgrade-insecure-requests" && own[own.len() - 2].name == "accept-language" && own[own.len() - 1].name == "priority"
+    assert own[0].value == "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"" && own[1].value == "?0"
+    assert header_all(own, "user-agent").contains("Chrome/159.")
+    assert !has_header(sent_by("http://a.test/", Config {}), "sec-ch-ua")
+    assert !has_header(sent_by("https://a.test/", Config { user_agent: "Other/1" }), "sec-ch-ua")
+    assert !has_header(sent_by("https://a.test/", Config { headers: [Header { name: "User-Agent", value: "Other/1" }] }), "sec-ch-ua")
+    let given = sent_by("https://a.test/", Config { user_agent: "Other/1", headers: [Header { name: "Sec-CH-UA", value: "\"X\";v=\"1\"" }] })
+    assert header_all(given, "sec-ch-ua") == "\"X\";v=\"1\""
+}
+
+// Recorded from Chrome 159.0.8154.6 against a local HTTP/2 server.
+test "each kind of request has its headers in Chrome's order" {
+    let page = Option.Some(std.url.parse("https://a.test/")?)
+    let extra: Vec<Header> = []
+    let cases: Vec<(net.Dest, net.Mode, bool, str, str)> = [
+        (.Style, .NoCors, false, "", "sec-ch-ua-platform user-agent sec-ch-ua sec-ch-ua-mobile accept sec-fetch-site sec-fetch-mode sec-fetch-dest referer accept-encoding accept-language priority")
+        (.Font, .Cors, false, "https://a.test", "origin sec-ch-ua-platform user-agent sec-ch-ua sec-ch-ua-mobile accept sec-fetch-site sec-fetch-mode sec-fetch-dest referer accept-encoding accept-language priority")
+        (.Fetch, .Cors, true, "https://a.test", "content-length sec-ch-ua-platform user-agent x-one sec-ch-ua content-type sec-ch-ua-mobile accept origin sec-fetch-site sec-fetch-mode sec-fetch-dest referer accept-encoding accept-language priority")
+        (.Worker, .SameOrigin, false, "", "accept sec-fetch-site sec-fetch-mode sec-fetch-dest referer user-agent accept-encoding accept-language priority")
+    ]
+    for c in cases {
+        let url = std.url.parse("https://a.test/x")?
+        let req = Request { url: url.text.clone(), mode: c.1, dest: c.0, stream: true }
+        if c.2 { req.headers = [Header { name: "Content-Type", value: "application/json" }, Header { name: "X-One", value: "1" }]; req.body = [123, 125] }
+        let cfg = Config {}
+        let sent = request_headers(HeaderInput { url, req, method: if c.2 { "POST" } else { "GET" }, config: cfg, page, rel: .Same, origin: c.3, cookie: "", h2: true, extra })
+        assert std.text.join(sent.map({ h => h.name.clone() }), " ") == c.4
+        assert header_all(sent, "accept-encoding") == "gzip, deflate, br, zstd"
+    }
+}
+
+test "images are asked for as JPEG XL too, until a server sends one" {
+    let page = Option.Some(std.url.parse("https://a.test/")?)
+    let url = std.url.parse("https://a.test/x")?
+    let extra: Vec<Header> = []
+    for (dest, want) in [(net.Dest.Image, "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"), (net.Dest.Document, "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7")] {
+        let req = Request { url: url.text.clone(), mode: .NoCors, dest }
+        let first = request_headers(HeaderInput { url, req, method: "GET", config: Config {}, page, rel: .Same, origin: "", cookie: "", h2: true, extra })
+        assert header_all(first, "accept") == want.replace("image/avif", "image/jxl,image/avif")
+        let again = request_headers(HeaderInput { url, req, method: "GET", config: Config {}, page, rel: .Same, origin: "", cookie: "", h2: true, no_jxl: true, extra })
+        assert header_all(again, "accept") == want
+    }
 }

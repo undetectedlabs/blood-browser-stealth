@@ -36,9 +36,7 @@ Written by `tools/idl/gen.py`: members of `tools/idl/*.idl` with no Blood functi
 - **HTMLElement**: scrollParent
 - **Notification**: navigate
 - **Window**: fetchLater(), setTimeout(), clearTimeout(), setInterval(), clearInterval()
-- **MimeType**: type, description, suffixes, enabledPlugin
 - **VisibilityStateEntry**: name, entryType, startTime, duration
-- **Plugin**: name, description, filename, length, item(), namedItem(), indexed properties, named properties
 - **ViewTransition**: updateCallbackDone, ready, finished, skipTransition(), transitionRoot, waitUntil()
 
 ## performance

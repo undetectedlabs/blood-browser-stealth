@@ -48,6 +48,8 @@ priv struct Job {
     preflight: bool = false
     /// Not a page's request: this fetches an issuer's certificate, and nobody hears of it.
     issuer: bool = false
+    /// The image came as JPEG XL, which `Accept` had named: this time it doesn't.
+    no_jxl: bool = false
     /// Opaque response blocking applies, but the page asked with `fetch`: it gets the answer without its body.
     hollow: bool = false
     status: u16 = 0

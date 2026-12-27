@@ -35,6 +35,8 @@ pub fn Navigator_credentials(mut rt: js.Runtime) -> js.Value { win_object(mut rt
 pub fn CredentialsContainer_get(mut rt: js.Runtime, options: js.Value) -> js.Value fails { js.Throw } {
     if options.is_object() {
         if !rt.get_str(options, "publicKey")?.is_undefined() { fail unattended(mut rt) }
+        // A code from a text message, which never comes: Chrome waits for it too, until the page gives up.
+        if !rt.get_str(options, "otp")?.is_undefined() { return rt.new_promise() }
         let password = rt.get_str(options, "password")?
         if rt.truthy(password) || !rt.get_str(options, "federated")?.is_undefined() { return js.NULL }
     }
@@ -132,19 +134,54 @@ pub fn DeprecatedStorageQuota_request_quota(mut rt: js.Runtime, bytes: u64, done
     if rt.is_callable(done) { win_job(mut rt, 5, [done, js.Value.uint(std.num.min(bytes, STORAGE_BYTES))], 0) }
 }
 
-// -- No plugins and no PDF viewer: the lists are there and empty ------------------------------------
-// `pdfViewerEnabled` false and empty lists go together (the HTML standard, "PDF viewing support"). Chrome has five
-// names for its viewer there: we show no PDF, and pages offer a link instead when told so.
-pub struct Plugin {}
-pub struct MimeType {}
-pub fn NavigatorPlugins_plugins(mut rt: js.Runtime) -> js.Value { win_object(mut rt, CLS_PLUGIN_ARRAY) }
-pub fn NavigatorPlugins_mime_types(mut rt: js.Runtime) -> js.Value { win_object(mut rt, CLS_MIME_TYPE_ARRAY) }
+// -- The PDF viewer's plugins and types ------------------------------------------------------------
+// The fixed lists of the HTML standard ("PDF viewing support") for a browser whose `pdfViewerEnabled` is true, which
+// every desktop Chrome is. We draw no PDF: a page that embeds one instead of linking to it shows an empty box.
+priv const PDF_PLUGINS: [str; 5] = ["PDF Viewer", "Chrome PDF Viewer", "Chromium PDF Viewer", "Microsoft Edge PDF Viewer", "WebKit built-in PDF"]
+priv const PDF_TYPES: [str; 2] = ["application/pdf", "text/pdf"]
+pub struct Plugin { priv at: u32 = 0 }
+pub struct MimeType { priv at: u32 = 0 }
+
+/// The arenas hold nothing else, and the roots keep the objects: a handle's index is the place in the list.
+priv fn pdf_objects(mut rt: js.Runtime) {
+    if !rt.host.slots.plugin.at.is_empty() { return }
+    for i in 0u32..PDF_PLUGINS.len.to_u32() {
+        let h = add_plugin(mut rt, Plugin { at: i })
+        let _ = rt.root(wrap_plugin(mut rt, h))
+    }
+    for i in 0u32..PDF_TYPES.len.to_u32() {
+        let h = add_mime_type(mut rt, MimeType { at: i })
+        let _ = rt.root(wrap_mime_type(mut rt, h))
+    }
+}
+priv fn pdf_place(list: [str], name: str) -> Handle {
+    for i in 0..list.len { if list[i] == name { return Handle { ix: i.to_u32() } } }
+    NO_HANDLE
+}
+priv fn pdf_names(list: [str]) -> Vec<str> {
+    let out: Vec<str> = []
+    for x in list { out.push(base.own(x)) }
+    out
+}
+pub fn NavigatorPlugins_plugins(mut rt: js.Runtime) -> js.Value { pdf_objects(mut rt); win_object(mut rt, CLS_PLUGIN_ARRAY) }
+pub fn NavigatorPlugins_mime_types(mut rt: js.Runtime) -> js.Value { pdf_objects(mut rt); win_object(mut rt, CLS_MIME_TYPE_ARRAY) }
 pub fn PluginArray_refresh() {}
-pub fn PluginArray_length() -> u32 { 0 }
-pub fn PluginArray_item(index: u32) -> Handle { NO_HANDLE }
-pub fn PluginArray_named_item(name: str) -> Handle { NO_HANDLE }
-pub fn PluginArray_named_keys() -> Vec<str> { [] }
-pub fn MimeTypeArray_length() -> u32 { 0 }
-pub fn MimeTypeArray_item(index: u32) -> Handle { NO_HANDLE }
-pub fn MimeTypeArray_named_item(name: str) -> Handle { NO_HANDLE }
-pub fn MimeTypeArray_named_keys() -> Vec<str> { [] }
+pub fn PluginArray_length() -> u32 { PDF_PLUGINS.len.to_u32() }
+pub fn PluginArray_item(index: u32) -> Handle { if index < PDF_PLUGINS.len.to_u32() { Handle { ix: index } } else { NO_HANDLE } }
+pub fn PluginArray_named_item(name: str) -> Handle { pdf_place(PDF_PLUGINS, name) }
+pub fn PluginArray_named_keys() -> Vec<str> { pdf_names(PDF_PLUGINS) }
+pub fn MimeTypeArray_length() -> u32 { PDF_TYPES.len.to_u32() }
+pub fn MimeTypeArray_item(index: u32) -> Handle { if index < PDF_TYPES.len.to_u32() { Handle { ix: index } } else { NO_HANDLE } }
+pub fn MimeTypeArray_named_item(name: str) -> Handle { pdf_place(PDF_TYPES, name) }
+pub fn MimeTypeArray_named_keys() -> Vec<str> { pdf_names(PDF_TYPES) }
+pub fn Plugin_name(rt: js.Runtime, this: Handle) -> str { base.own(PDF_PLUGINS[rt.host.slots.plugin.at[this.ix].at]) }
+pub fn Plugin_description() -> str { "Portable Document Format" }
+pub fn Plugin_filename() -> str { "internal-pdf-viewer" }
+pub fn Plugin_length() -> u32 { MimeTypeArray_length() }
+pub fn Plugin_item(index: u32) -> Handle { MimeTypeArray_item(index) }
+pub fn Plugin_named_item(name: str) -> Handle { MimeTypeArray_named_item(name) }
+pub fn Plugin_named_keys() -> Vec<str> { MimeTypeArray_named_keys() }
+pub fn MimeType_type(rt: js.Runtime, this: Handle) -> str { base.own(PDF_TYPES[rt.host.slots.mime_type.at[this.ix].at]) }
+pub fn MimeType_description() -> str { "Portable Document Format" }
+pub fn MimeType_suffixes() -> str { "pdf" }
+pub fn MimeType_enabled_plugin() -> Handle { Handle { ix: 0 } }

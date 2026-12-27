@@ -88,10 +88,16 @@ pub fn NavigatorPlugins_java_enabled() -> bool { false }
 pub fn NavigatorPlugins_pdf_viewer_enabled() -> bool { false }
 
 pub fn Window_screen(mut rt: js.Runtime) -> js.Value { win_object(mut rt, CLS_SCREEN) }
-pub fn Screen_width(rt: js.Runtime) -> i32 { if rt.host.tools.desktop is .Some(size) { size.w.to_i32() } else { rt.host.o.width.to_i32() } }
-pub fn Screen_height(rt: js.Runtime) -> i32 { if rt.host.tools.desktop is .Some(size) { size.h.to_i32() } else { rt.host.o.height.to_i32() } }
+priv fn told_screen(rt: js.Runtime) -> base.Size {
+    if rt.host.tools.desktop is .Some(size) { return size }
+    if rt.host.tools.mobile { base.Size { w: rt.host.o.width, h: rt.host.o.height } } else { screen_size(rt.host.o) }
+}
+/// Nobody gave the screen or the window a size: ours has a panel at the top and a toolbar.
+priv fn own_desktop(rt: js.Runtime) -> bool { rt.host.tools.desktop is .None && !rt.host.tools.mobile && !rt.host.o.phone && rt.host.o.screen.w <= 0.0 }
+pub fn Screen_width(rt: js.Runtime) -> i32 { told_screen(rt).w.to_i32() }
+pub fn Screen_height(rt: js.Runtime) -> i32 { told_screen(rt).h.to_i32() }
 pub fn Screen_avail_width(rt: js.Runtime) -> i32 { Screen_width(rt) }
-pub fn Screen_avail_height(rt: js.Runtime) -> i32 { Screen_height(rt) }
+pub fn Screen_avail_height(rt: js.Runtime) -> i32 { Screen_height(rt) - Screen_avail_top(rt) }
 pub fn Screen_color_depth() -> u32 { 24 }
 pub fn Screen_pixel_depth() -> u32 { 24 }
 pub fn Window_inner_width(mut rt: js.Runtime) -> i32 {
@@ -103,11 +109,11 @@ pub fn Window_inner_height(mut rt: js.Runtime) -> i32 {
     (rt.host.inner_size().h + 0.01).to_i32()
 }
 pub fn Window_outer_width(rt: js.Runtime) -> i32 { if !rt.host.tools.mobile && rt.host.tools.outer_size is .Some(size) { size.w.to_i32() } else { rt.host.o.width.to_i32() } }
-pub fn Window_outer_height(rt: js.Runtime) -> i32 { if !rt.host.tools.mobile && rt.host.tools.outer_size is .Some(size) { size.h.to_i32() } else { rt.host.o.height.to_i32() } }
+pub fn Window_outer_height(rt: js.Runtime) -> i32 { if !rt.host.tools.mobile && rt.host.tools.outer_size is .Some(size) { size.h.to_i32() } else { (rt.host.o.height + (if own_desktop(rt) { TOOLBAR } else { 0.0 })).to_i32() } }
 pub fn Window_screen_x(rt: js.Runtime) -> i32 { rt.host.tools.window_x }
-pub fn Window_screen_y(rt: js.Runtime) -> i32 { rt.host.tools.window_y }
+pub fn Window_screen_y(rt: js.Runtime) -> i32 { rt.host.tools.window_y + Screen_avail_top(rt) }
 pub fn Window_screen_left(rt: js.Runtime) -> i32 { rt.host.tools.window_x }
-pub fn Window_screen_top(rt: js.Runtime) -> i32 { rt.host.tools.window_y }
+pub fn Window_screen_top(rt: js.Runtime) -> i32 { Window_screen_y(rt) }
 pub fn Window_device_pixel_ratio(rt: js.Runtime) -> f64 { rt.host.o.scale.to_f64() }
 /// A layout can move or cut an offset, but not make one.
 priv fn page_offset(mut h: Host) -> base.Point {

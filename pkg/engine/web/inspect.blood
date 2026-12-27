@@ -57,6 +57,8 @@ pub linear struct Tools {
     /// Virtual desktop supplied by a headless client window, if any.
     pub desktop: Option<base.Size> = .None
     pub outer_size: Option<base.Size> = .None
+    /// Height of the desktop's panel, above every window.
+    pub panel: i32 = 0
     pub window_x: i32 = 0
     pub window_y: i32 = 0
     pub minimized: bool = false

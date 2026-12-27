@@ -13,7 +13,7 @@ pub fn call_document(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool 
             // Screen.availTop
             2 => {
                 let _ = web.bind.this_ref(mut rt, a, web.CLS_SCREEN, web.CLS_SCREEN)?
-                rt.ret = web.bind.int(web.Screen_avail_top())
+                rt.ret = web.bind.int(web.Screen_avail_top(rt))
             }
             // Screen.isExtended
             4 => {

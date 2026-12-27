@@ -56,7 +56,9 @@ priv fn display_json(d:Display, extended:bool) -> str {
 }
 
 priv fn primary_display(f:Front) -> Display {
-    Display { id:"0",width:std.num.max(f.cfg.page.width,1),height:std.num.max(f.cfg.page.height,1) }
+    // A common desktop with a panel, that has room for the window: web.screen_size has the same for pages without a client.
+    let panel = web.PANEL.to_u32()
+    Display { id:"0",width:std.num.max(f.cfg.page.width,1920),height:std.num.max(f.cfg.page.height+panel+web.TOOLBAR.to_u32(),1080),t:panel }
 }
 
 priv fn display_at(f:Front, home:u64, win:ClientWindow) -> Display {
@@ -113,7 +115,7 @@ priv fn sync_window(mut f:Front,t:u32) needs { std.sys.Poll, Sys } {
     let d = display_at(f,home,target.desktop_window)
     let w = placed(target.desktop_window,d)
     let hidden = !target.active_tab || w.state=="minimized"
-    let text = "{\"op\":\"desktop\",\"bounds\":${browser_bounds(w)},\"hidden\":$hidden,\"screenWidth\":${d.width},\"screenHeight\":${d.height}}"
+    let text = "{\"op\":\"desktop\",\"bounds\":${browser_bounds(w)},\"hidden\":$hidden,\"screenWidth\":${d.width},\"screenHeight\":${d.height},\"panel\":${d.t}}"
     control(mut f,t.to_u64(),text)
 }
 
@@ -224,7 +226,9 @@ priv fn apply_desktop(mut c:Cdp,mut p:web.Page,v:std.json.Value) {
     if !c.override_screen { let screen = c.actual_screen.clone(); set_desktop(mut c, mut p, screen) }
     c.config.width = j_num(w,"width",800.0).to_u32()
     c.config.height = j_num(w,"height",600.0).to_u32()
-    p.host.tools.outer_size = .Some(base.Size { w:c.config.width.to_f32(),h:c.config.height.to_f32() })
+    p.host.tools.panel = if c.override_screen { 0 } else { j_num(v,"panel",0.0).to_i32() }
+    let framed = j_str(w,"windowState") == "normal"
+    p.host.tools.outer_size = .Some(base.Size { w:c.config.width.to_f32(),h:c.config.height.to_f32() + (if framed { web.TOOLBAR } else { 0.0 }) })
     if !c.override_size {
         let scale = p.host.o.scale
         resize(mut c,mut p,c.config.width.to_f32(),c.config.height.to_f32(),scale)

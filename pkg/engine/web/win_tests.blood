@@ -15,7 +15,7 @@ test "window globals, document identity and microtask ordering" {
     defer rt.close()
     install_bindings(mut rt, false)
     assert win_eval(mut rt, "window === self && top === parent && frames === window && document.defaultView === self")? == js.TRUE
-    assert win_eval(mut rt, "navigator === clientInformation && navigator.language === 'en-US' && screen.width === innerWidth && performance.now() >= 0")? == js.TRUE
+    assert win_eval(mut rt, "navigator === clientInformation && navigator.language === 'en-US' && screen.width===1920 && screen.height===1080 && screen.availTop+screen.availHeight===screen.height && outerWidth===innerWidth && outerHeight>innerHeight && screenY+outerHeight<=screen.height && matchMedia('(device-width:1920px)').matches && performance.now() >= 0")? == js.TRUE
     assert win_eval(mut rt, "var w = 3; queueMicrotask(function(){w++}); w")? == js.Value.int(3)
     rt.run_jobs()?
     assert win_eval(mut rt, "w")? == js.Value.int(4)

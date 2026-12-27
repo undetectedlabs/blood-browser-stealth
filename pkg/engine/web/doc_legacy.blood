@@ -296,7 +296,7 @@ pub fn StyleMedia_type(rt: js.Runtime) -> str { if rt.host.o.print { "print" } e
 pub fn StyleMedia_match_medium(mut rt: js.Runtime, query: str) -> bool { let text = css.media_text(query); query_matches(rt.host, text) }
 pub fn Window_offscreen_buffering() -> js.Value { js.TRUE }
 pub fn Screen_avail_left() -> i32 { 0 }
-pub fn Screen_avail_top() -> i32 { 0 }
+pub fn Screen_avail_top(rt: js.Runtime) -> i32 { if own_desktop(rt) { PANEL.to_i32() } else { rt.host.tools.panel } }
 pub fn Screen_is_extended() -> bool { false }
 pub fn Performance_memory(mut rt: js.Runtime) -> js.Value { win_object(mut rt, CLS_MEMORY_INFO) }
 /// Rounded, so that it can't tell what another page did.

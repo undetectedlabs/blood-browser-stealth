@@ -172,3 +172,19 @@ test "a server says how many streams it takes, and when to go" {
     assert told(mut p, b) == "goaway 0;"
     assert p.h.draining()
 }
+
+// As Chrome 151 opened them for a page with two style sheets, a script and an image.
+test "each stream comes after the last open one that matters as much, with its weight" {
+    let p = joined(0)
+    let got = ""
+    for u in ["u=0", "u=0", "u=1", "u=2, i", ""] {
+        p.out.clear()
+        let fields: Vec<http.H2Field> = [http.H2Field.new(":method", "GET")]
+        if u != "" { fields.push(http.H2Field.new("priority", u)) }
+        let _ = p.h.request(fields, true, mut p.out)
+        let b = p.out.view_range(0, 14)
+        got.push("${b[4]}:${h2_u32(b, 9) & 0x7fff_ffff}/${b[13].to_u32() + 1} ")
+        assert b[9] == 0x80
+    }
+    assert got == "37:0/256 37:1/256 37:3/220 37:5/183 37:7/147 "
+}

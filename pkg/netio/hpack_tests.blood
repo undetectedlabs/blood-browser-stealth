@@ -1,0 +1,106 @@
+namespace net
+
+priv fn wire(hex: str) -> std.bytes.Bytes fails { std.Malformed } {
+    let b = std.bytes.Bytes.new()
+    let _ = b.push_hex_decoded(hex)?
+    b
+}
+priv fn list(fields: Vec<http.H2Field>) -> str {
+    let s = ""
+    for f in fields { s.push("${header_text(f.name)}=${header_text(f.value)};") }
+    s
+}
+priv fn reads(mut t: HpackReader, hex: str) -> str fails { std.Malformed } {
+    let b = wire(hex)?
+    match move (try t.read(b, 100, 65_536)) { .Ok(f) => list(f), .Err(.Malformed) => "malformed", .Err(.TooLarge) => "too large" }
+}
+
+// RFC 7541, C.6: answers with Huffman codes. The RFC's table of 256 bytes is set by the update in front (3fe101).
+test "the answers of RFC 7541 read as printed there, evictions included" {
+    let t = HpackReader {}
+    assert reads(mut t, "3fe101488264025885aec3771a4b6196d07abe941054d444a8200595040b8166e082a62d1bff6e919d29ad171863c78f0b97c8e9ae82ae43d3")? == ":status=302;cache-control=private;date=Mon, 21 Oct 2013 20:13:21 GMT;location=https://www.example.com;"
+    assert t.used == 222
+    assert reads(mut t, "4883640effc1c0bf")? == ":status=307;cache-control=private;date=Mon, 21 Oct 2013 20:13:21 GMT;location=https://www.example.com;"
+    assert t.used == 222
+    assert reads(mut t, "88c16196d07abe941054d444a8200595040b8166e084a62d1bffc05a839bd9ab77ad94e7821dd7f2e6c7b335dfdfcd5b3960d5af27087f3672c1ab270fb5291f9587316065c003ed4ee5b1063d5007")? == ":status=200;cache-control=private;date=Mon, 21 Oct 2013 20:13:22 GMT;location=https://www.example.com;content-encoding=gzip;set-cookie=foo=ASDJKHQKBZXOQWEOPIUAXQWEOIU; max-age=3600; version=1;"
+    assert t.used == 215
+}
+
+test "a table grows to 64 KB when the server says so, and no further" {
+    let t = HpackReader {}
+    // 3fe1ff03 is 65536; then 60 fields of 1000 bytes and a one-letter name: 60 * 1033 = 61980.
+    let b = wire("3fe1ff03")?
+    for i in 0u64..60 {
+        b.push_bytes([0x40, 1, 'a' + (i % 26).to_u8(), 0x7f, 0xe9, 0x06])
+        b.push_str(std.text.repeat("x", 998))
+        b.push_byte('0' + (i / 10).to_u8()); b.push_byte('0' + (i % 10).to_u8())
+    }
+    assert (try t.read(b, 100, 262_144)) is .Ok(f) && f.len() == 60
+    assert t.used == 61_980
+    // The newest is 62, the oldest 121 (0xff 0x7a - 127 = -6: 121 fits the prefix).
+    let ends = t.read([0xbe, 0xf9], 100, 65_536)?
+    assert ends[0].named("h") && header_text(ends[0].value).ends_with("x59")
+    assert ends[1].named("a") && header_text(ends[1].value).ends_with("x00")
+    assert reads(mut t, "fa")? == "malformed"
+    assert reads(mut t, "3fe2ff03")? == "malformed"
+    assert reads(mut t, "20")? == ""
+    assert t.used == 0 && reads(mut t, "be")? == "malformed"
+}
+
+test "malformed blocks are refused" {
+    for hex in ["202020", "80", "be", "8220", "ff", "ffffffffffff7f", "0084ffffffff00", "0081ff00", "00810000", "0082ffff", "00017805ff", "40", "0001"] {
+        let t = HpackReader {}
+        assert reads(mut t, hex)? == "malformed"
+    }
+}
+
+test "a block over the limits still leaves its fields in the table, at a bounded price" {
+    let t = HpackReader {}
+    let b = std.bytes.Bytes.new()
+    for _i in 0..10 { b.push_byte(0x82) }
+    b.push_bytes([0x40, 1, 'c', 1, '3'])
+    assert (try t.read(b, 5, 65_536)) is .Err(.TooLarge)
+    assert reads(mut t, "be")? == "c=3;"
+    // A name of 4000 bytes, taken again and again by three bytes each.
+    let long = std.bytes.Bytes.new()
+    long.push_bytes([0x40, 0x7f, 0xa1, 0x1e])
+    long.push_str(std.text.repeat("n", 4000))
+    long.push_bytes([1, 'v'])
+    let _ = t.read(long, 100, 65_536)?
+    let again = std.bytes.Bytes.new()
+    for _i in 0..100_000 { again.push_bytes([0x7e, 1, 'v']) }
+    assert (try t.read(again, 100, 65_536)) is .Err(.Malformed)
+}
+
+// Blood's own decoder is the reference while the table stays within its 4 KB.
+test "random blocks read as Blood's decoder reads them" {
+    let state: u32 = 7
+    let good: u32 = 0
+    for _round in 0..1500 {
+        let mine = HpackReader {}
+        let theirs = http.Hpack.new()
+        for _n in 0..12 {
+            let b = std.bytes.Bytes.new()
+            for k in 0..6 {
+                state = state.wrapping_mul(1664525).wrapping_add(1013904223)
+                let r = state >> 8
+                match r % 8 {
+                    0 | 1 => b.push_byte((128 + (r >> 4) % 75).to_u8())
+                    2 | 3 => { b.push_byte((0x40 + (r >> 4) % 64).to_u8()); if (r >> 4) % 64 == 0 { b.push_bytes([1, 'n']) } else if (r >> 4) % 64 == 63 { b.push_byte(((r >> 12) % 8).to_u8()) }; b.push_byte((r >> 14).to_u8() & 63); b.push_str(std.text.repeat("v", ((r >> 14) & 63).to_u64())) }
+                    4 => { b.push_byte(((r >> 4) % 15).to_u8()); if (r >> 4) % 15 == 0 { b.push_bytes([1, 'm']) }; b.push_bytes([0x82, (r >> 9).to_u8(), 0xff]) }
+                    // It wants a second change of the size to be a growth, which the RFC doesn't.
+                    5 => if k == 0 { b.push_bytes([0x3f, ((r >> 4) % 128).to_u8() | 128, ((r >> 11) % 31).to_u8()]) }
+                    6 => b.push_byte((r >> 4).to_u8() | 0x40)
+                    _ => b.push_bytes([0x01, 2, 'o', 'k'])
+                }
+            }
+            let a = try mine.read(b, 100, 65_536)
+            let c = try theirs.decode_limits(b, 100, 65_536)
+            assert a.is_ok() == c.is_ok()
+            let (.Ok(x), .Ok(y)) = (a, c) else { break }
+            assert list(x) == list(y)
+            good += 1
+        }
+    }
+    assert good > 300
+}

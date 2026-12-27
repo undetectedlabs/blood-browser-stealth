@@ -8,9 +8,9 @@ test "characters that URLs leave alone are sent over HTTP/2" {
     let path = "/css?family=A|B&x={y}[z]^`"
     let fields: Vec<http.H2Field> = [http.H2Field.new(":method", "GET"), http.H2Field.new(":path", path)]
     assert h.request(fields, true, mut out) == .Some(1)
-    // Past the frame's head and the byte that empties the table.
+    // Past the frame's head and the stream's priority.
     let table = http.Hpack.new()
-    let read = try table.decode(out.view_range(9, out.len()))
+    let read = try table.decode(out.view_range(14, out.len()))
     assert read is .Ok(got) && header_text(got[1].value) == path
 }
 

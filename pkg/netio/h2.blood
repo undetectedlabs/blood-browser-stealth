@@ -1,4 +1,4 @@
-/// A client's half of HTTP/2 (RFC 9113), without any I/O. Header compression is Blood's own (`http.Hpack`); the
+/// A client's half of HTTP/2 (RFC 9113), without any I/O. Header blocks are written by Blood's `http` and read by `HpackReader`; the
 /// connection there is written for servers and refuses answers that the web is full of, so this one asks no more
 /// of a server than Chrome does: a 204 with a length, a `connection` field, a length that isn't true or an unknown
 /// pseudo field are all fine, and RST_STREAM without an error in the middle of a body ends it.
@@ -48,6 +48,7 @@ priv struct H2Stream {
     /// What the server may still send, and what we may.
     credit: u32
     window: i64
+    urgency: u64
     /// Our body, as far as it waits for the server's window.
     queue: std.bytes.Bytes
     closing: bool
@@ -75,7 +76,7 @@ pub struct H2 {
     /// Part of a frame.
     priv held: std.bytes.Bytes
     priv block: Vec<H2Block> = []
-    priv decoder: http.Hpack
+    priv decoder: HpackReader
     priv idle: u64 = 0
     priv resets: u64 = 0
 }
@@ -111,7 +112,7 @@ priv fn h2_number(mut out: std.bytes.Bytes, kind: u8, stream: u32, v: u32) {
 pub fn H2.open(stream_window: u32, conn_window: u32, mut out: std.bytes.Bytes) -> H2 {
     out.push_str("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")
     let s = std.bytes.Bytes.new()
-    let settings: [(u8, u32); 3] = [(2, 0), (4, stream_window), (6, H2_LIST.to_u32())]
+    let settings: [(u8, u32); 4] = [(1, HPACK_TABLE.to_u32()), (2, 0), (4, stream_window), (6, H2_LIST.to_u32())]
     for e in settings {
         s.push_byte(0)
         s.push_byte(e.0)
@@ -119,7 +120,7 @@ pub fn H2.open(stream_window: u32, conn_window: u32, mut out: std.bytes.Bytes) -
     }
     h2_frame(mut out, 4, 0, 0, s)
     if conn_window > H2_FIRST_WINDOW { h2_number(mut out, 8, 0, conn_window - H2_FIRST_WINDOW) }
-    H2 { stream_window, conn_window, credit: conn_window, held: std.bytes.Bytes.new(), decoder: http.Hpack.new() }
+    H2 { stream_window, conn_window, credit: conn_window, held: std.bytes.Bytes.new(), decoder: HpackReader {} }
 }
 
 /// The server takes no new streams on this connection.
@@ -140,20 +141,37 @@ pub fn H2.request(mut h: H2, fields: Vec<http.H2Field>, end: bool, mut out: std.
     if h.draining() || h.streams.len() >= h.peer_streams { return .None }
     let id = h.next
     h.next += 2
+    let urgency = h2_urgency(fields)
     let b = std.bytes.Bytes.new()
+    let after = h.after(urgency)
+    h2_put_u32(mut b, 0x8000_0000 | after)
+    b.push_byte(H2_WEIGHT[urgency])
     if h.table_reset { b.push_byte(0x20); h.table_reset = false }
     http.hpack_encode_stateless(fields, mut b)
     let at: u64 = 0
     while true {
         let n = std.num.min(H2_FRAME, b.len() - at)
         let last = at + n == b.len()
-        let flags: u8 = (if last { 4 } else { 0 }) | (if end && at == 0 { 1 } else { 0 })
+        let flags: u8 = (if last { 4 } else { 0 }) | (if at > 0 { 0 } else if end { 0x21 } else { 0x20 })
         h2_frame(mut out, if at == 0 { 1 } else { 9 }, flags, id, b.view_range(at, at + n))
         at += n
         if last { break }
     }
-    h.streams.push(H2Stream { id, credit: h.stream_window, window: h.peer_window, queue: std.bytes.Bytes.new(), closing: end, sent_end: end })
+    h.streams.push(H2Stream { id, credit: h.stream_window, window: h.peer_window, urgency, queue: std.bytes.Bytes.new(), closing: end, sent_end: end })
     .Some(id)
+}
+
+/// Chrome still sends the order of RFC 7540 along: each stream after the last one that matters as much or more.
+priv fn H2.after(h: H2, urgency: u64) -> u32 {
+    let best: Option<(u64, u32)> = .None
+    for s in h.streams { if s.urgency <= urgency && (best is .None || best is .Some(b) && s.urgency >= b.0) { best = .Some((s.urgency, s.id)) } }
+    if best is .Some(b) { b.1 } else { 0 }
+}
+/// The weight, less one, of each urgency.
+priv const H2_WEIGHT: [u8; 5] = [255, 219, 182, 146, 109]
+priv fn h2_urgency(fields: Vec<http.H2Field>) -> u64 {
+    for f in fields { if f.named("priority") && f.value.len() > 2 && f.value[0] == 'u' && f.value[2] >= '0' && f.value[2] <= '4' { return (f.value[2] - '0').to_u64() } }
+    3
 }
 
 /// Send part of a body, or keep it until the server has room. `false` when the stream takes none.
@@ -406,11 +424,11 @@ priv fn H2.head(mut h: H2, mut out: std.bytes.Bytes) -> Option<H2Event> fails { 
     let block = h.block.pop() ?? return .None
     let id = block.stream
     // The table is shared, so a block is read even when nobody waits for it.
-    let read = try h.decoder.decode_limits(block.bytes, H2_FIELDS, H2_LIST)
+    let read = try h.decoder.read(block.bytes, H2_FIELDS, H2_LIST)
     let fields: Vec<http.H2Field> = match move read {
         .Ok(f) => f
-        .Err(.Compression) => fail h.fault(H2_COMPRESSION, "a header block is malformed", mut out)
-        .Err(.ListTooLarge) => return if h.find(id) is .None { .None } else { h.broken(id, H2_CANCEL, "the response headers are too large", mut out)? }
+        .Err(.Malformed) => fail h.fault(H2_COMPRESSION, "a header block is malformed", mut out)
+        .Err(.TooLarge) => return if h.find(id) is .None { .None } else { h.broken(id, H2_CANCEL, "the response headers are too large", mut out)? }
     }
     let .Some(i) = h.find(id) else { return .None }
     if h.streams[i].answered {

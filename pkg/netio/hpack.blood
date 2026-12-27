@@ -1,0 +1,137 @@
+/// Header compression as a client reads it (RFC 7541). Blood's `http.Hpack` stops at a table of 4 KB, and Chrome
+/// allows 64 KB; only its Huffman decoder is used here.
+namespace net
+
+/// What our settings allow the server's table to grow to.
+pub const HPACK_TABLE: u64 = 65_536
+/// A table's size until a block changes it.
+priv const HPACK_FIRST: u64 = 4_096
+
+/// `TooLarge` leaves the table right for the next block; after `Malformed` the connection is lost.
+pub enum HpackFault { Malformed, TooLarge }
+
+pub struct HpackReader {
+    /// Oldest first; those before `first` are gone.
+    priv entries: Vec<http.H2Field> = []
+    priv first: u64 = 0
+    priv used: u64 = 0
+    priv size: u64 = HPACK_FIRST
+}
+
+/// The fields of one block, at most `most` of them and `limit` bytes as RFC 9113 counts them.
+pub fn HpackReader.read(mut t: HpackReader, src: [u8], most: u64, limit: u64) -> Vec<http.H2Field> fails { HpackFault } {
+    let fields: Vec<http.H2Field> = []
+    let at: u64 = 0
+    let total: u64 = 0
+    let copied: u64 = 0
+    // A block may begin with two changes of the size: the least it was, and what it is.
+    let sizes: u64 = 0
+    let lost = false
+    while at < src.len() {
+        let tag = src[at]
+        if tag & 0xe0 == 0x20 {
+            let n = hpack_int(src, mut at, 31)?
+            sizes += 1
+            if sizes > 2 || n > HPACK_TABLE { fail .Malformed }
+            t.size = n
+            t.evict(0)
+            continue
+        }
+        sizes = 2
+        let keep = tag & 0xc0 == 0x40
+        let full = tag >= 128
+        let i = hpack_int(src, mut at, if full { 127 } else if keep { 63 } else { 15 })?
+        if full && i == 0 { fail .Malformed }
+        if fields.len() >= most { lost = true }
+        // Past the limits only the table matters.
+        if full && lost { t.check(i)?; continue }
+        let f = if i == 0 { http.H2Field.new(hpack_text(src, mut at)?, "") } else { t.at(i)? }
+        if !full { f.value = hpack_text(src, mut at)? }
+        let cost = f.name.len() + f.value.len() + 32
+        // Short references to long names could make a small block expensive.
+        copied += cost
+        if copied > limit * 8 { fail .Malformed }
+        total += cost
+        if keep {
+            t.evict(cost)
+            if cost <= t.size {
+                t.entries.push(f.clone())
+                t.used += cost
+            }
+        }
+        if total > limit { lost = true }
+        if !lost { fields.push(move f) }
+    }
+    if lost { fail .TooLarge }
+    fields
+}
+
+/// Make room for `more` bytes.
+priv fn HpackReader.evict(mut t: HpackReader, more: u64) {
+    while t.used > 0 && t.used + more > t.size {
+        let e = std.mem.replace(mut t.entries[t.first], http.H2Field.new("", ""))
+        t.used -= e.name.len() + e.value.len() + 32
+        t.first += 1
+    }
+    if t.first > 64 && t.first * 2 > t.entries.len() {
+        t.entries = t.entries.slice(t.first, t.entries.len())
+        t.first = 0
+    }
+}
+
+priv fn HpackReader.check(t: HpackReader, i: u64) fails { HpackFault } {
+    if i > 61 + t.entries.len() - t.first { fail .Malformed }
+}
+
+priv fn HpackReader.at(t: HpackReader, i: u64) -> http.H2Field fails { HpackFault } {
+    t.check(i)?
+    if i > 61 { return t.entries[t.entries.len() - (i - 61)].clone() }
+    http.H2Field.new(HPACK_STATIC[i - 1].0, HPACK_STATIC[i - 1].1)
+}
+
+/// A number whose first byte has it in the bits of `mask`.
+priv fn hpack_int(src: [u8], mut at: u64, mask: u64) -> u64 fails { HpackFault } {
+    let n = src[at].to_u64() & mask
+    at += 1
+    if n < mask { return n }
+    for shift in [0u64, 7, 14, 21, 28] {
+        if at >= src.len() { fail .Malformed }
+        let b = src[at].to_u64()
+        at += 1
+        n += (b & 127) << shift
+        if b < 128 { return n }
+    }
+    fail .Malformed
+}
+
+priv fn hpack_text(src: [u8], mut at: u64) -> Vec<u8> fails { HpackFault } {
+    if at >= src.len() { fail .Malformed }
+    let packed = src[at] >= 128
+    let n = hpack_int(src, mut at, 127)?
+    if n > src.len() - at { fail .Malformed }
+    let part = src[at..at + n]
+    at += n
+    let v: Vec<u8> = []
+    if !packed { v.push_bytes(part); return v }
+    let b = std.bytes.Bytes.new()
+    if (try http.hpack_huffman_decode(part, mut b)) is .Err(_) { fail .Malformed }
+    v.push_bytes(b)
+    v
+}
+
+/// RFC 7541, appendix A.
+priv const HPACK_STATIC: [(str, str); 61] = [
+    (":authority", ""), (":method", "GET"), (":method", "POST"), (":path", "/"), (":path", "/index.html"),
+    (":scheme", "http"), (":scheme", "https"), (":status", "200"), (":status", "204"), (":status", "206"),
+    (":status", "304"), (":status", "400"), (":status", "404"), (":status", "500"), ("accept-charset", ""),
+    ("accept-encoding", "gzip, deflate"), ("accept-language", ""), ("accept-ranges", ""), ("accept", ""),
+    ("access-control-allow-origin", ""), ("age", ""), ("allow", ""), ("authorization", ""), ("cache-control", ""),
+    ("content-disposition", ""), ("content-encoding", ""), ("content-language", ""), ("content-length", ""),
+    ("content-location", ""), ("content-range", ""), ("content-type", ""), ("cookie", ""), ("date", ""), ("etag", ""),
+    ("expect", ""), ("expires", ""), ("from", ""), ("host", ""), ("if-match", ""), ("if-modified-since", ""),
+    ("if-none-match", ""), ("if-range", ""), ("if-unmodified-since", ""), ("last-modified", ""), ("link", ""),
+    ("location", ""), ("max-forwards", ""), ("proxy-authenticate", ""), ("proxy-authorization", ""), ("range", ""),
+    ("referer", ""), ("refresh", ""), ("retry-after", ""), ("server", ""), ("set-cookie", ""),
+    ("strict-transport-security", ""), ("transfer-encoding", ""), ("user-agent", ""), ("vary", ""), ("via", ""),
+    ("www-authenticate", "")
+]

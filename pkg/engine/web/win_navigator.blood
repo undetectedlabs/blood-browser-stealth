@@ -389,12 +389,15 @@ pub fn NavigatorStorage_storage(mut rt: js.Runtime) -> js.Value { win_object(mut
 pub fn StorageManager_persisted() -> js.Value { js.FALSE }
 pub fn StorageManager_persist() -> js.Value { js.FALSE }
 pub fn StorageManager_estimate(mut rt: js.Runtime) -> js.Value {
-    let origin = doc_location_origin(rt.host.doc)
+    let origin = rt.host.storage_origin(rt.host.at)
     let o = rt.new_object()
     let used: u64 = 0
     for area in rt.host.platform.areas { if area.origin == origin && !area.session { used = area.data.bytes } }
     win_put(mut rt, o, "usage", js.Value.uint(used))
-    win_put(mut rt, o, "quota", js.Value.uint(STORAGE_BYTES))
+    // The figure Chrome gives everyone, whatever the disk: 10 GiB on top of what is used. localStorage has its own 5 MiB.
+    win_put(mut rt, o, "quota", js.Value.num((used + 10737418240).to_f64()))
+    let each = rt.new_object()
+    win_put(mut rt, o, "usageDetails", each)
     o
 }
 

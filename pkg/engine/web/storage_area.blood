@@ -11,7 +11,7 @@ priv struct StorageData {
 priv struct StorageArea { origin: str, session: bool, data: StorageData, file: str = "", dirty: bool = false }
 
 priv fn storage_area(mut rt: js.Runtime, session: bool) -> Handle fails { js.Throw } {
-    let origin = WindowOrWorkerGlobalScope_origin(rt)
+    let origin = rt.host.storage_origin(rt.host.at)
     if origin == "null" { fail win_error(mut rt, "SecurityError", "Storage unavailable on opaque origin") }
     let index = rt.host.platform.areas.len().to_u32()
     for i in 0u32..index {

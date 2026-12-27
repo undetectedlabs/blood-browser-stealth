@@ -58,7 +58,7 @@ priv fn cache_name(mut rt:js.Runtime, value:js.Value) -> Vec<u16> fails { js.Thr
     name
 }
 priv fn object_cache_id(rt: js.Runtime, name: Vec<u16>) -> u32 {
-    let origin = Window_origin(rt)
+    let origin = rt.host.storage_origin(rt.host.at)
     for i in 0..rt.host.services.caches.len() {
         let c: view ObjectCache = rt.host.services.caches[i]
         if c.live && c.origin == origin && c.name == name { return i.to_u32() }
@@ -71,7 +71,7 @@ pub fn CacheStorage_has(mut rt: js.Runtime, value: js.Value) -> js.Value fails {
 }
 pub fn CacheStorage_open(mut rt: js.Runtime, value: js.Value) -> js.Value fails { js.Throw } {
     let name = cache_name(mut rt,value)?
-    let origin = Window_origin(rt)
+    let origin = rt.host.storage_origin(rt.host.at)
     if origin == "null" || rt.host.view.opaque_origin { fail dom_error(mut rt,"SecurityError","Opaque origin") }
     let id = object_cache_id(rt,name)
     if id == NO_SLOT {
@@ -91,7 +91,7 @@ pub fn CacheStorage_delete(mut rt: js.Runtime, value: js.Value) -> js.Value fail
     js.TRUE
 }
 pub fn CacheStorage_keys(mut rt: js.Runtime) -> js.Value {
-    let origin = Window_origin(rt)
+    let origin = rt.host.storage_origin(rt.host.at)
     let out = rt.new_array([])
     for i in 0..rt.host.services.caches.len() {
         if rt.host.services.caches[i].live && rt.host.services.caches[i].origin == origin {
@@ -157,7 +157,7 @@ pub fn CacheStorage_match(mut rt: js.Runtime, request: RequestInfo, options: js.
     let raw = if options.is_nullish() { js.UNDEFINED } else { rt.get_str(options,"cacheName")? }
     let selected:Option<Vec<u16>> = if raw.is_undefined() { .None } else { .Some(cache_name(mut rt,raw)?) }
     let query = Option.Some(cache_key(mut rt,request)?)
-    let origin = Window_origin(rt)
+    let origin = rt.host.storage_origin(rt.host.at)
     for i in 0..rt.host.services.caches.len() {
         if !rt.host.services.caches[i].live || rt.host.services.caches[i].origin != origin { continue }
         if selected is .Some(name) && rt.host.services.caches[i].name != name { continue }

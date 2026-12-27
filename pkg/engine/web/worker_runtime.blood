@@ -85,7 +85,7 @@ priv fn start_worker(mut rt: js.Runtime, url: str, name: str, shared: bool, modu
     if shared {
         for i in 0..rt.host.platform.workers.len() {
             let w: view WorkerInfo = rt.host.platform.workers[i]
-            if !w.stopped && w.shared && w.creator_origin == origin && (origin != "null" || w.owner == rt.host.at) && w.url == script && w.name == name {
+            if !w.stopped && w.shared && w.creator_origin == origin && rt.host.storage_origin(w.owner) == rt.host.storage_origin(rt.host.at) && (origin != "null" || w.owner == rt.host.at) && w.url == script && w.name == name {
                 if w.module != module || w.credentials != credentials || w.extended != extended { return NO_SLOT }
                 return i.to_u32()
             }

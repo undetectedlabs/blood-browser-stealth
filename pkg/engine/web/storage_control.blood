@@ -72,10 +72,34 @@ priv fn storage_notice(mut h: Host, area: u32, key: Option<str>, old: Option<str
     h.platform.notices.push(move notice)
 }
 
+/// What a document's storage goes by, written as Chrome writes it: its origin, and in a frame with another site above
+/// it also the top one's site (`^0`), or a mark that the top is of its own site (`^3`). Nothing here is shared
+/// between a page and what others embed of it. A worker shares its maker's.
 pub fn Host.storage_origin(h: Host, doc: u32) -> str {
     if doc >= h.documents() { return "null" }
-    frame_origin(h,doc)
+    let origin = ""
+    let d = doc
+    for w in h.platform.workers { if w.doc == doc { origin = w.origin.clone(); d = w.owner; break } }
+    if origin.is_empty() { origin = frame_origin(h, doc) }
+    if frame_parent(h, d) == d || origin == "null" { return origin }
+    let own = site_text(origin)
+    let crossed = false
+    let top = ""
+    for _i in 0..MAX_FRAME_DEPTH {
+        let up = frame_parent(h, d)
+        if up == d { break }
+        d = up
+        top = site_text(frame_origin(h, d))
+        if top != own { crossed = true }
+    }
+    if !crossed { origin } else if top == own { "$origin/^31" } else { "$origin/^0$top" }
 }
+priv fn site_text(origin: str) -> str {
+    let u = std.url.parse(origin) catch { std.Malformed { .. } => return "null" }
+    "${u.scheme}://${net.site_of(u.host)}"
+}
+/// The whole key, as the protocol has it.
+pub fn storage_key_text(origin: str) -> str { if origin.contains("/^") { base.own(origin) } else { "$origin/" } }
 
 /// Inspect or remove the per-realm registry entries without invoking script,
 /// opening a new realm, or moving JS values across heaps. Outstanding JS
@@ -100,8 +124,8 @@ pub fn Page.storage_registry(mut p: Page, origin: str, caches: bool, remove: Opt
         p.host.enter(doc)
         let w = p.host.platform.realm.worker_ix
         if w < p.host.platform.workers.len() {
-            if p.host.platform.workers[w].stopped || p.host.platform.workers[w].origin != origin { continue }
-        } else if p.host.view.retired || frame_origin(p.host,doc) != origin { continue }
+            if p.host.platform.workers[w].stopped || p.host.storage_origin(doc) != origin { continue }
+        } else if p.host.view.retired || p.host.storage_origin(doc) != origin { continue }
         let keys = p.host.platform.realm.databases.keys()
         for name in keys {
             if clear || (remove is .Some(k) && k == name) {

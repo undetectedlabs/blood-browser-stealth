@@ -92,12 +92,13 @@ pub fn BroadcastChannel_post_message(mut rt: js.Runtime, this: Handle, message: 
     // Take the destination snapshot at send time. An object constructed
     // while the delivery task waits must not see an older message.
     let doc = rt.host.at
+    let key = rt.host.storage_origin(doc)
     let destinations: Vec<(u32, u64)> = []
     if origin != "null" {
         for d in 0u32..rt.host.documents() {
             if d == doc { continue }
             rt.host.enter(d)
-            if rt.host.platform.realm.broadcasts.lookup(name) is .Some(limit) && doc_location_origin(rt.host.doc) == origin {
+            if rt.host.platform.realm.broadcasts.lookup(name) is .Some(limit) && doc_location_origin(rt.host.doc) == origin && rt.host.storage_origin(d) == key {
                 destinations.push((d, limit))
             }
         }

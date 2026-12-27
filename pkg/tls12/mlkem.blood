@@ -1,0 +1,282 @@
+/// ML-KEM-768 (FIPS 203), the client's half: a key made from a seed, and the secret a server sealed to it. TLS uses it
+/// beside X25519 (X25519MLKEM768), so that whoever breaks one of them has gained nothing.
+///
+/// Nothing branches on or indexes with a secret, and nothing divides: a quotient's time tells its operands (KyberSlash,
+/// 2023). Only the public matrix is sampled with a loop whose length varies.
+namespace tls12
+
+priv const KEM_PUBLIC: u64 = 1184
+priv const KEM_SEALED: u64 = 1088
+priv const Q: u32 = 3329
+
+/// Powers of 17 in the order the transform takes them.
+priv const ZETAS: [u16; 128] = [
+    1, 1729, 2580, 3289, 2642, 630, 1897, 848, 1062, 1919, 193, 797, 2786, 3260, 569, 1746,
+    296, 2447, 1339, 1476, 3046, 56, 2240, 1333, 1426, 2094, 535, 2882, 2393, 2879, 1974, 821,
+    289, 331, 3253, 1756, 1197, 2304, 2277, 2055, 650, 1977, 2513, 632, 2865, 33, 1320, 1915,
+    2319, 1435, 807, 452, 1438, 2868, 1534, 2402, 2647, 2617, 1481, 648, 2474, 3110, 1227, 910,
+    17, 2761, 583, 2649, 1637, 723, 2288, 1100, 1409, 2662, 3281, 233, 756, 2156, 3015, 3050,
+    1703, 1651, 2789, 1789, 1847, 952, 1461, 2687, 939, 2308, 2437, 2388, 733, 2337, 268, 641,
+    1584, 2298, 2037, 3220, 375, 2549, 2090, 1645, 1063, 319, 2773, 757, 2099, 561, 2466, 2594,
+    2804, 1092, 403, 1026, 1143, 2150, 2775, 886, 1722, 1212, 1874, 1029, 2110, 2935, 885, 2154,
+]
+priv const GAMMAS: [u16; 128] = [
+    17, 3312, 2761, 568, 583, 2746, 2649, 680, 1637, 1692, 723, 2606, 2288, 1041, 1100, 2229,
+    1409, 1920, 2662, 667, 3281, 48, 233, 3096, 756, 2573, 2156, 1173, 3015, 314, 3050, 279,
+    1703, 1626, 1651, 1678, 2789, 540, 1789, 1540, 1847, 1482, 952, 2377, 1461, 1868, 2687, 642,
+    939, 2390, 2308, 1021, 2437, 892, 2388, 941, 733, 2596, 2337, 992, 268, 3061, 641, 2688,
+    1584, 1745, 2298, 1031, 2037, 1292, 3220, 109, 375, 2954, 2549, 780, 2090, 1239, 1645, 1684,
+    1063, 2266, 319, 3010, 2773, 556, 757, 2572, 2099, 1230, 561, 2768, 2466, 863, 2594, 735,
+    2804, 525, 1092, 2237, 403, 2926, 1026, 2303, 1143, 2186, 2150, 1179, 2775, 554, 886, 2443,
+    1722, 1607, 1212, 2117, 1874, 1455, 1029, 2300, 2110, 1219, 2935, 394, 885, 2444, 2154, 1175,
+]
+
+/// `x` below 2 Q, brought below Q.
+@inline
+priv fn once(x: u32) -> u32 {
+    let d = x.wrapping_sub(Q)
+    d.wrapping_add(Q & 0u32.wrapping_sub(d >> 31))
+}
+
+/// `x` up to 2 Q^2 + Q, modulo Q (Barrett).
+@inline
+priv fn modq(x: u32) -> u32 {
+    let n = ((x.to_u64() * 5039) >> 24).to_u32()
+    once(x - n * Q)
+}
+
+/// Into the transform's domain, in place (algorithm 9).
+priv fn ntt(mut f: [u16; 256]) {
+    let k: u64 = 1
+    let size: u64 = 128
+    while size >= 2 {
+        let from: u64 = 0
+        while from < 256 {
+            let z = ZETAS[k].to_u32()
+            k += 1
+            for j in from..from + size {
+                let t = modq(z * f[j + size].to_u32())
+                let a = f[j].to_u32()
+                f[j + size] = once(a + Q - t).to_u16()
+                f[j] = once(a + t).to_u16()
+            }
+            from += 2 * size
+        }
+        size /= 2
+    }
+}
+
+/// And back (algorithm 10).
+priv fn unntt(mut f: [u16; 256]) {
+    let k: u64 = 127
+    let size: u64 = 2
+    while size <= 128 {
+        let from: u64 = 0
+        while from < 256 {
+            let z = ZETAS[k].to_u32()
+            k -= 1
+            for j in from..from + size {
+                let t = f[j].to_u32()
+                let b = f[j + size].to_u32()
+                f[j] = once(t + b).to_u16()
+                f[j + size] = modq(z * (b + Q - t)).to_u16()
+            }
+            from += 2 * size
+        }
+        size *= 2
+    }
+    for j in 0u64..256u64 { f[j] = modq(f[j].to_u32() * 3303).to_u16() }
+}
+
+/// Add the product of two transforms to `sum` (algorithm 11).
+priv fn mul_add(mut sum: [u16; 256], a: [u16; 256], b: [u16; 256]) {
+    for i in 0u64..128u64 {
+        let (a0, a1) = (a[2 * i].to_u32(), a[2 * i + 1].to_u32())
+        let (b0, b1) = (b[2 * i].to_u32(), b[2 * i + 1].to_u32())
+        sum[2 * i] = once(sum[2 * i].to_u32() + modq(a0 * b0 + modq(a1 * b1) * GAMMAS[i].to_u32())).to_u16()
+        sum[2 * i + 1] = once(sum[2 * i + 1].to_u32() + modq(a0 * b1 + a1 * b0)).to_u16()
+    }
+}
+
+/// An entry of the public matrix (algorithm 7).
+priv fn sample_matrix(rho: [u8], j: u8, i: u8) -> [u16; 256] {
+    let h = std.crypto.Shake128.new()
+    h.update(rho)
+    h.update([j, i])
+    let out: [u16; 256] = [0; 256]
+    let n: u64 = 0
+    let block: [u8; 168] = [0; 168]
+    while n < 256 {
+        h.squeeze(mut block)
+        for t in 0u64..56u64 {
+            let (a, b, c) = (block[3 * t].to_u32(), block[3 * t + 1].to_u32(), block[3 * t + 2].to_u32())
+            for d in [a | ((b & 15) << 8), (b >> 4) | (c << 4)] {
+                if d < Q && n < 256 { out[n] = d.to_u16(); n += 1 }
+            }
+        }
+    }
+    out
+}
+
+/// Small noise from a secret (algorithms 8 and PRF, with eta 2).
+priv fn sample_noise(secret: [u8], n: u8) -> [u16; 256] {
+    let input: [u8; 33] = [0; 33]
+    for i in 0u64..32u64 { input[i] = secret[i] }
+    input[32] = n
+    let bits: [u8; 128] = [0; 128]
+    std.crypto.shake256_into(input, mut bits)
+    let out: [u16; 256] = [0; 256]
+    for i in 0u64..256u64 {
+        let half = (bits[i / 2] >> (4 * (i % 2)).to_u8()).to_u32()
+        out[i] = once((half & 1) + ((half >> 1) & 1) + Q - ((half >> 2) & 1) - ((half >> 3) & 1)).to_u16()
+    }
+    wipe(mut input)
+    wipe(mut bits)
+    out
+}
+
+/// Write numbers of `width` bits (algorithm 5).
+priv fn pack(f: [u16; 256], width: u32, mut out: std.bytes.Bytes) {
+    let held: u32 = 0
+    let bits: u32 = 0
+    for v in f {
+        held |= v.to_u32() << bits
+        bits += width
+        while bits >= 8 {
+            out.push_byte((held & 255).to_u8())
+            held >>= 8
+            bits -= 8
+        }
+    }
+}
+
+/// And read them (algorithm 6).
+priv fn unpack(b: [u8], width: u32) -> [u16; 256] {
+    let out: [u16; 256] = [0; 256]
+    let held: u32 = 0
+    let bits: u32 = 0
+    let at: u64 = 0
+    for i in 0u64..256u64 {
+        while bits < width {
+            held |= b[at].to_u32() << bits
+            at += 1
+            bits += 8
+        }
+        out[i] = (held & ((1u32 << width) - 1)).to_u16()
+        held >>= width
+        bits -= width
+    }
+    out
+}
+
+/// round(2^width x / Q), without its division (4.7).
+priv fn squeeze(mut f: [u16; 256], width: u32) {
+    for i in 0u64..256u64 {
+        let x = f[i].to_u32() << width
+        let n = ((x.to_u64() * 5039) >> 24).to_u32()
+        let rest = x - n * Q
+        // The estimate may be one short, and rounding adds one from Q / 2 on.
+        n += (Q / 2).wrapping_sub(rest) >> 31
+        n += (Q + Q / 2).wrapping_sub(rest) >> 31
+        f[i] = (n & ((1u32 << width) - 1)).to_u16()
+    }
+}
+
+priv fn unsqueeze(mut f: [u16; 256], width: u32) {
+    for i in 0u64..256u64 { f[i] = ((f[i].to_u32() * Q + (1u32 << (width - 1))) >> width).to_u16() }
+}
+
+/// What the seed's first half stands for: our secret in the transform's domain, and the public key.
+priv struct KemKey { priv secret: [[u16; 256]; 3], priv public: std.bytes.Bytes }
+
+/// Algorithms 13 and 16. `seed` is d and z, 64 random bytes.
+priv fn kem_key(seed: [u8; 64]) -> KemKey {
+    let input: [u8; 33] = [0; 33]
+    for i in 0u64..32u64 { input[i] = seed[i] }
+    input[32] = 3
+    let g = std.crypto.sha3_512(input)
+    let s: [[u16; 256]; 3] = [[0; 256]; 3]
+    for i in 0u64..3u64 {
+        s[i] = sample_noise(g[32..64], i.to_u8())
+        ntt(mut s[i])
+    }
+    let public = std.bytes.Bytes.with_capacity(KEM_PUBLIC)
+    for i in 0u64..3u64 {
+        let t = sample_noise(g[32..64], (3 + i).to_u8())
+        ntt(mut t)
+        for j in 0u64..3u64 { mul_add(mut t, sample_matrix(g[0..32], j.to_u8(), i.to_u8()), s[j]) }
+        pack(t, 12, mut public)
+    }
+    public.push_bytes(g[0..32])
+    wipe(mut input)
+    wipe(mut g)
+    KemKey { secret: s, public: move public }
+}
+
+/// Seal `m` to a public key with the randomness `r` (algorithm 14).
+priv fn kem_seal(public: [u8], m: [u8], r: [u8]) -> std.bytes.Bytes {
+    let y: [[u16; 256]; 3] = [[0; 256]; 3]
+    for i in 0u64..3u64 {
+        y[i] = sample_noise(r, i.to_u8())
+        ntt(mut y[i])
+    }
+    let out = std.bytes.Bytes.with_capacity(KEM_SEALED)
+    for i in 0u64..3u64 {
+        let u: [u16; 256] = [0; 256]
+        for j in 0u64..3u64 { mul_add(mut u, sample_matrix(public[1152..1184], i.to_u8(), j.to_u8()), y[j]) }
+        unntt(mut u)
+        let e = sample_noise(r, (3 + i).to_u8())
+        for k in 0u64..256u64 { u[k] = once(u[k].to_u32() + e[k].to_u32()).to_u16() }
+        squeeze(mut u, 10)
+        pack(u, 10, mut out)
+    }
+    let v: [u16; 256] = [0; 256]
+    for j in 0u64..3u64 { mul_add(mut v, unpack(public[384 * j..384 * (j + 1)], 12), y[j]) }
+    unntt(mut v)
+    let e = sample_noise(r, 6)
+    for k in 0u64..256u64 {
+        // A bit of the message is 0 or Q / 2, rounded up.
+        let bit = ((m[k / 8] >> (k % 8).to_u8()) & 1).to_u32()
+        v[k] = once(once(v[k].to_u32() + e[k].to_u32()) + (1665 & 0u32.wrapping_sub(bit))).to_u16()
+    }
+    squeeze(mut v, 4)
+    pack(v, 4, mut out)
+    out
+}
+
+/// The secret in `sealed`, which is `KEM_SEALED` bytes. One that wasn't made for this key gives another secret, not an
+/// error, and takes as long (algorithms 15 and 18).
+priv fn kem_open(seed: [u8; 64], sealed: [u8]) -> [u8; 32] {
+    let key = kem_key(seed)
+    let w: [u16; 256] = [0; 256]
+    for j in 0u64..3u64 {
+        let u = unpack(sealed[320 * j..320 * (j + 1)], 10)
+        unsqueeze(mut u, 10)
+        ntt(mut u)
+        mul_add(mut w, key.secret[j], u)
+    }
+    unntt(mut w)
+    let v = unpack(sealed[960..1088], 4)
+    unsqueeze(mut v, 4)
+    for k in 0u64..256u64 { w[k] = once(v[k].to_u32() + Q - w[k].to_u32()).to_u16() }
+    squeeze(mut w, 1)
+    // The message, then the public key's hash.
+    let input: [u8; 64] = [0; 64]
+    for k in 0u64..256u64 { input[k / 8] |= w[k].to_u8() << (k % 8).to_u8() }
+    let h = std.crypto.sha3_256(key.public.view_of())
+    for i in 0u64..32u64 { input[32 + i] = h[i] }
+    let g = std.crypto.sha3_512(input)
+    let again = kem_seal(key.public.view_of(), input[0..32], g[32..64])
+    let other = std.bytes.Bytes.with_capacity(32 + KEM_SEALED)
+    other.push_bytes(seed[32..64])
+    other.push_bytes(sealed)
+    let out: [u8; 32] = [0; 32]
+    std.crypto.shake256_into(other.view_of(), mut out)
+    let same: u8 = if std.crypto.ct_eq(again.view_of(), sealed) { 1 } else { 0 }
+    std.crypto.ct_copy_if(same, mut out, g[0..32])
+    wipe(mut input)
+    wipe(mut g)
+    other.zeroize()
+    for j in 0u64..3u64 { for k in 0u64..256u64 { key.secret[j][k] = 0 } }
+    out
+}

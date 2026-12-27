@@ -1,0 +1,79 @@
+namespace tls12
+
+priv fn seed64(hex: str) -> [u8; 64] {
+    let v = unhex(hex)
+    let out: [u8; 64] = [0; 64]
+    for i in 0u64..64u64 { out[i] = v[i] }
+    out
+}
+
+/// Made by OpenSSL 3.5: a seed, the SHA-256 of its public key, a sealed secret, the secret, and what comes out when bit 0
+/// of byte 500 is flipped.
+priv struct KemCase { priv seed: str, priv public: str, priv sealed: str, priv secret: str, priv spoiled: str }
+priv const KEM_CASES: [KemCase; 2] = [
+    KemCase { seed: "d3e1564fca0a46ef2de833c6e43b5f1d0ec54a2cb80406421794127d3f02b9a964d7f4e4c6ba8223c98376ea0c2c3d7f821dc6bbeb753376bebe0e8db7c8c0ac", public: "8ddbe527da9d6eb2ba1787a45feb0ddb60f270250ee7b86b28443cb50b3f1470", secret: "764eaa312fc32a933b4b381dabe7dd1969907e104452b260e2841dac19974ecd", spoiled: "0fe83c993a42c2a4bdf228166e6c40c496aa30605c1ec66acd7809423dccdf7f"
+        sealed: "32993c9d648449e6e4c6d799c826d93bb37d7454e714551567676f22bded24733fe77966a41b65a8992e80ffb1443e1a04b2bc66bd8bd1f9b2e9a536e08d4cc1ee7fb7163b127f31177e2a8eccde5a77514f8f75c635f1d665ce8cccbaa579e6cbd340b23f63960615e79219213ac471de02430fdbd1c3fe53533768a8b53557e5eae4b3641f2216577aaca89baae19ff3f25fae518fb78d4c8662920a28a14fcfe1cbceb3f29f014e56c1340a1566b0ba560995c3ce1ee56b69aab87855d98863da2f6f81dced603f4d598d16382280179a3fafef671de1a244adfb34adfdc8f747615c99d015266bc8651c2265d81351d1b50ddfad010f7224b3f23a0cc7b2d01e4b1f09bcc7418b9dcf54dd27ae141d43f27faf571fbb4d1135e43fecd8ef09cfb4fa6270699d6cc6a3fad861b54a2e83eacd53eb0dccac0da9e1255c1353a772111c8dec17ffb1d8fc905a083ea4be07f0bab18b0279ef7133d0b9ee3ecd7416b1a48bee336a9c7cb9a92de05185f64a7d329f4e4af95bda6503911cb957d35821b596f9fc6f8a961c6bf3b04734cca90479d2d5443fc410f04d8dd9c499b8d642a8660467e7dd18a0f3727d80ae8978420d39ef1d61bc06c515a518640b5bd3a6e0df90b3788da39e5f54232cafe2e8f4f32d6b8854d12fba57f72f273ef7e79ebe6980f35d6f5ab35e78805b13040a9e2ae20df5caed95a5e173878f98a6009f0b85b06f6fdebf6857962bd16ee82d09b28ae4a0fae45b2017740cd1777acf9b02bb0d4c0dc67b0cfadf4648210723b68e9c5d1247013475a4684adcab4c1ca938e746407e40600d393c305ff983a240321531b5fb97da6a5851cbd339b3419291ca91231f247d5b5124807b178ecd53c49d68643653ad3a5711c6d6285156c3728d764b8923973e4db399dd0bc382fcedb9794bd596824dca00b2a98729b476b2928f058126d6c2b7b56055699ac441e72d41c90cbd0ac6d2bc66772f7343fe8cfbeebd8b5bdc00dd83f698dd2d943a3cba252aa65477dce3d4c8f2fe97f58df3dc03af030df24b37c066dc44076393bb7f28d5689abed5a91b237f9dbc0e7428bafedec8dfb7193729e7294224d3820d246da3c21e84e3505a8aa66a40292e1be330cc59d668ae0a2d5e42292a511a486716dc620d4b1368b0928b8898ae97b16cd4d3a7d00307df48f3bc81f91d264466536848bf6bf2ad64bbb4de54c44b5b29be0b77600b761525af3a9ddb7ef9ad39baf75cf01d6d92d142809ca2bca6e8084057ca93e484c3127b9b177bb27678919d093c97b30a1e4e8bb48a60663a99088e2c70e86a36612361a8b93411986dc1c3efb702dd171a1a7f224732af8edad975fb422c31e5951fa9b8917bc1454f0f3fddd17bbf56da5e2daf4d578b4de803e409216e440981c4e6b06ee4914cd9d34af62b0c93bef83e932a8f92292fb9fc4660a547ffb429ee456b4cf098788f3bfb684b6adcc557210551efa53e00dd7b505c4990be12e45366dc6ece215d66b5ee99c3d08318f49edd7d91" },
+    KemCase { seed: "20dc884d340ca4c847bcbf8d313d3b7caffcbc84a67d327998987ad938c56bc06d4845a69dc6e7ebf1053cf78919e020cffdf7cdc21e3dd231f2bc266bc90cc9", public: "d7097eb0966e393bf94a57683cae2221d40cb7e9b1c32403bab01222902cff3a", secret: "7e188121a4a82568c2f216bae6a40d4377860f1d8d35f3a71ac53c87c4d5f5b9", spoiled: "c2cf55d1b9fd178c2e8f9b798ea11a99bacbb5bb104873497ed44c99ca9c9f40"
+        sealed: "61f13a0ca896b0c7b04ddaa2a192cbf76cf5fe4b284f8c96eccc7485cacbc1bc4d3935106bb74734de10a62a2a77f448bc0941b087803f273a0affdc052e7adf96d9105290ace97bc854bce30ec3a0e90ce61e025fce292e03ab4b0dfbb692e99eb32a1968767382e541556327656a080a895b0a70ea17acf50a5c8c7b2042851d12b5b63d43d01742fa17a78b4d2bafc6af8749ce3078ea067d08b1791026715f4b9a2d39c5f84ede65f06db3b0252bde969674b5f169bfe91b83abc6bc0210a3339741e4eb976002ba0e8c61a6ed8820785fb41822be845f1b8556239c3afa95dfd116b93002e1251537c97b44db9d9a5b56ba7ae21f1533f1ecc1050c30a796a5c3466ce1cf4d75f5cf42f0881511b684fc3b9adf80fd48b95eaaebf767f0f4a465653625e75f8ac01a06685c551cd261e4379297c397c0bcdb03c5b20a2e34000296ba54b2e87c6b4fef5849de91c00563cd2773568e6e130479c6520e6bc0a01f3e4503fee5f1cffbac55762f5ab70dd53207eb2bb3f565df6d752d4564be7110ca4dc91c751b6c0276d5d39ca08d36b43e64a4305f0d6691d51a26244247121a8db36c28b5d8a53f7ae12a2b8fdd5aef9a5c07e1b595b865c56fae6caafc6515d0657f16187af542a31dbff4cc03670b09389bef510c57f7498318a9be9254e2f0e422ce87eb6537e110898a2272d5a03465a6761fae24c9f6f9d8d45f1a06749b56ede4ac3539cc7d7209dd30f98b04ed1b9d8309f1ab5376d47597c11685619977e1ba94a0adaa3cc20c5325993d12f7cbc63f3da13d3ee03f67738544f7560c07b4096c653f53299fda0383e379ddd128c2486dca37b5454168dbee790379b040913bbc656f163f476b961f77a911782ace9979e08cd59463aa269d6491a491da71d556877fa11a71aa866f213e9d8a328828c535af1cac883fc160059bd9af8b32ae9c2c7536169b0946057b78452572f0945a779a3ba0af5f2dbde89d324ef3cb85816b9bd8146ce23f70cea2555e7dc9a496bcd8e63dee6644c08fb766bf08e8274e275dfaf12d197695f11e129fe746a6159f5be0c2bf7b801ac001a9bc256be38bb5b5b4ed16e5d094c6391d250cc956aa6061b6280176875dc524d1115e3f2fe05d4b5a8490c0870e03bfdaab2dbe59456bf105c3153848c45e75530fffe6607e4f1f583042fa0fcf43dc7435bd0c82313d87401e79ae110f38cea9cf851a569212b371323d9cf742a3f50c19328c74e8cb255494574e645206013205542de874f25d56cf5980684c42519b58af0c9db5967936cc087ddb4ae1878ef6dbc47c7cb2960ccb26e3492371f0def5bd604ba7ca378fe9ef1f8a16ec4864d89314d8ce395ba998e8051d62adba54c172c0ce140eb6c01a8796fd6ec716ae5187a71bfffbfe343c82945ba933e8513b39b156755dd708b88c82118c6ebe0018914c7bfa4bdfa55794d618207f142e08375ea234977533cdf2b235b739f62a445b9de2db0878ba53e55b3fffacc300938ed91a92d14b3f6b462b3a5f" },
+]
+
+test "ML-KEM-768 opens what OpenSSL sealed, and rejects as it does" {
+    for c in KEM_CASES {
+        let key = kem_key(seed64(c.seed))
+        assert key.public.len() == KEM_PUBLIC && std.enc.hex_str(std.crypto.sha256(key.public.view_of())) == c.public
+        let sealed = unhex(c.sealed)
+        assert std.enc.hex_str(kem_open(seed64(c.seed), sealed)) == c.secret
+        sealed[500] ^= 1
+        assert std.enc.hex_str(kem_open(seed64(c.seed), sealed)) == c.spoiled
+    }
+}
+
+test "arithmetic modulo Q is exact over its whole range" {
+    let x: u32 = 0
+    while x <= 2 * Q * Q + Q - 1 {
+        assert modq(x) == x % Q
+        x += 97
+    }
+    for v in 0u32..2 * Q { assert once(v) == v % Q }
+    // FIPS 203, 4.7: round half up of 2^d x / Q.
+    for width in [1u32, 4, 10] {
+        let v: u32 = 0
+        while v < Q {
+            let f: [u16; 256] = [v.to_u16(); 256]
+            squeeze(mut f, width)
+            assert f[7].to_u32() == ((v << width) * 2 + Q) / (2 * Q) % (1u32 << width)
+            v += 1
+        }
+    }
+}
+
+test "the transform goes there and back, and numbers of any width pack" {
+    let f: [u16; 256] = [0; 256]
+    for i in 0u64..256u64 { f[i] = (i * 13 % 3329).to_u16() }
+    let g = f
+    ntt(mut g)
+    assert g != f
+    unntt(mut g)
+    assert g == f
+    for width in [1u32, 4, 10, 12] {
+        let small: [u16; 256] = [0; 256]
+        for i in 0u64..256u64 { small[i] = (f[i].to_u32() & ((1u32 << width) - 1)).to_u16() }
+        let b = std.bytes.Bytes.new()
+        pack(small, width, mut b)
+        assert b.len() == 32 * width.to_u64() && unpack(b.view_of(), width) == small
+    }
+}
+
+test "a secret sealed to our key opens, for many keys" {
+    for n in 0u8..30u8 {
+        let seed: [u8; 64] = [n; 64]
+        seed[40] ^= 0x5a
+        let key = kem_key(seed)
+        let input: [u8; 64] = [n ^ 0x33; 64]
+        let h = std.crypto.sha3_256(key.public.view_of())
+        for i in 0u64..32u64 { input[32 + i] = h[i] }
+        let g = std.crypto.sha3_512(input)
+        let sealed = kem_seal(key.public.view_of(), input[0..32], g[32..64])
+        assert sealed.len() == KEM_SEALED && std.bytes.eq(kem_open(seed, sealed.view_of()), g[0..32])
+    }
+}

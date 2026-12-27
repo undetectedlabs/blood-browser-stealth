@@ -273,3 +273,35 @@ test "permission overrides prefer exact origins and update existing status objec
     // As headless Chrome without an override.
     assert win_eval(mut rt, "grant.state==='prompt'")? == js.TRUE
 }
+
+// Counts and answers recorded from Chrome 151, with Runtime.enable and without.
+test "what is logged is read once as V8 reads it, and showing it to a client reads nothing" {
+    let rt = js.Runtime.new()?
+    defer rt.close()
+    install_bindings(mut rt, false)
+    for tools in [false, true] {
+        rt.host.tools.on = tools
+        let v = win_eval(mut rt, """
+            var n={}, own=(e,k)=>(Object.defineProperty(e,k,{get(){ n[k]=(n[k]||0)+1; return 'x' }}),e), says=e=>(e.toString=()=>{ n.says=(n.says||0)+1; return 'x' },e);
+            console.log(own(new Error('a'),'stack')); console.log('s',own(new Error('a'),'name')); console.dir([own(new Error('a'),'message')]);
+            for (const e of [()=>1,/a/,new Date,{}]) console.debug(says(e));
+            console.log(new Proxy({},{get(){ n.trap=1 },ownKeys(){ n.trap=1; return [] },getPrototypeOf(){ n.trap=1; return null }}));
+            console.log({get a(){ n.a=1 }}, own(new Uint8Array(2),'length')); var loop=[]; loop.push(loop,loop); console.log(loop);
+            JSON.stringify(n)
+            """)?
+        assert rt.to_utf8(v) == "{\"name\":1,\"message\":1,\"says\":3}"
+    }
+}
+
+test "with Chrome's popup blocker each window costs a click, and without it none" {
+    let rt = js.Runtime.new()?
+    defer rt.close()
+    install_bindings(mut rt, false)
+    rt.host.o.scripts = true
+    rt.host.tools.popup_blocking = true
+    assert win_eval(mut rt, "open('about:blank')===null")? == js.TRUE
+    activate(mut rt.host)
+    assert win_eval(mut rt, "open('about:blank')!==null && open('about:blank')===null && !navigator.userActivation.isActive && navigator.userActivation.hasBeenActive")? == js.TRUE
+    rt.host.tools.popup_blocking = false
+    assert win_eval(mut rt, "open('about:blank')!==null")? == js.TRUE
+}

@@ -40,7 +40,29 @@ priv fn preview(mut rt: js.Runtime, v: js.Value, depth: u32) -> str {
     s
 }
 
+/// V8 turns what is logged into text at once, which runs what scripts put into it: a getter or `toString` sees that.
+pub fn touch_logged(mut rt: js.Runtime, v: js.Value) {
+    let seen: Vec<js.Value> = []
+    log_text_effects(mut rt, v, mut seen)
+}
+priv fn log_text_effects(mut rt: js.Runtime, v: js.Value, mut seen: Vec<js.Value>) {
+    if !v.is_object() || seen.len() > 32 { return }
+    let kind = rt.class_of(v)
+    if kind == js.CLASS_PROXY { return }
+    if kind == js.CLASS_ARRAY {
+        for x in seen { if x == v { return } }
+        seen.push(v)
+        for i in 0u32..std.num.min(rt.array_len(v.ix()), 10000) {
+            let x = rt.get(v, js.Key.index(i)) ?? js.UNDEFINED
+            log_text_effects(mut rt, x, mut seen)
+        }
+        let _ = try seen.pop()
+    } else if kind == js.CLASS_ERROR || kind == js.CLASS_DATE || kind == js.CLASS_REGEXP || rt.is_callable(v) { let _ = try rt.to_text(v) }
+    else { let _ = try rt.get(v, js.sym.AT_TO_STRING_TAG) }
+}
+
 priv fn console_format(mut rt: js.Runtime, a: js.Args, from: u32) -> str {
+    for k in from..std.num.max(from, a.argc) { touch_logged(mut rt, rt.arg(a, k)) }
     let i = from
     let s = ""
     let first = rt.arg(a, i)

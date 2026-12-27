@@ -478,8 +478,8 @@ const TOOL_REQUEST_DEVICE: u32 = 202
 
 /// A heap was just set up: the console, dialogs, bindings, then the preload scripts.
 priv fn tools_fresh(mut rt: js.Runtime) {
-    if !rt.host.tools.on { return }
     if rt.host.tools.zone is .Some(z) { rt.date_zone = z.clone() }
+    if !rt.host.tools.on { return }
     tools_world(mut rt)
     let window = rt.host.window_of(rt.host.at)
     for i in 0..rt.host.tools.preload.len() {
@@ -629,7 +629,7 @@ priv fn tool_native(mut rt: js.Runtime, id: u32, a: js.Args) -> js.Value fails {
     if rt.host.tools.events.len() > 10_000 { return js.UNDEFINED }
     let args: Vec<js.Root> = []
     if said is .Some(t) { let v = rt.str(t); args.push(rt.root(v)) }
-    for i in from..std.num.max(from, a.argc) { args.push(rt.root(rt.arg(a, i))) }
+    for i in from..std.num.max(from, a.argc) { args.push(rt.root(rt.arg(a, i))); touch_logged(mut rt, rt.arg(a, i)) }
     if kind is "clear" | "groupEnd" && args.is_empty() { let v = rt.str("console.$kind"); args.push(rt.root(v)) }
     if kind == "assert" && args.is_empty() { let v = rt.str("console.assert"); args.push(rt.root(v)) }
     let stack = stack_here(mut rt)

@@ -22,9 +22,10 @@ priv fn class_name(mut rt: js.Runtime, v: js.Value) -> str {
     if tag is .Some(t) && t.value.is_string() { return rt.to_utf8(t.value) }
     let o = v
     for _i in 0..100 {
+        if rt.class_of(o) == js.CLASS_PROXY { break }
         let d = rt.get_own(o.ix(), js.sym.CONSTRUCTOR) catch { js.Throw { .. } => return "Object" }
         if d is .Some(x) && x.value.is_object() {
-            let n = rt.get(x.value, js.sym.NAME) ?? js.UNDEFINED
+            let n = rt.quiet_get(x.value, js.sym.NAME)
             if n.is_string() && rt.str_len(n) > 0 { return rt.to_utf8(n) }
         }
         let p = rt.proto_of(o.ix()) catch { js.Throw { .. } => return "Object" }
@@ -114,7 +115,7 @@ priv fn remote(mut rt: js.Runtime, v: js.Value, ctx: u32, mut b: Book) -> str {
     if v.is_symbol() { let t = rt.key_text(js.Key { bits: v.bits }); return "{\"type\":\"symbol\",\"description\":${q(t)},\"objectId\":\"$id\"}" }
     let class = shown_class(mut rt, v)
     if rt.is_callable(v) && rt.class_of(v) != js.CLASS_PROXY {
-        let t = rt.to_text(v) ?? "function () { [native code] }"
+        let t = rt.quiet_text(v) ?? "function () { [native code] }"
         return "{\"type\":\"function\",\"className\":${q(class)},\"description\":${q(t)},\"objectId\":\"$id\"}"
     }
     let sub = subtype_of(rt, v)
@@ -133,13 +134,15 @@ priv fn describe(mut rt: js.Runtime, v: js.Value, sub: str, class: str) -> str {
         }
         "array" => {
             if rt.class_of(v) == js.CLASS_ARRAY { return "$class(${rt.array_len(v.ix())})" }
-            let n = rt.get_str(v, "length") ?? js.UNDEFINED
+            let k = rt.key("length")
+            let n = rt.quiet_get(v, k)
             if n.is_number() { "$class(${num(n.as_num())})" } else { base.own(class) }
         }
         "error" => error_text(mut rt, v, class)
-        "regexp" | "date" => rt.to_text(v) ?? base.own(class)
+        "regexp" | "date" => rt.quiet_text(v) ?? base.own(class)
         "map" | "set" | "typedarray" | "arraybuffer" | "dataview" => {
-            let n = rt.get_str(v, match sub { "typedarray" => "length", "map" | "set" => "size", _ => "byteLength" }) ?? js.UNDEFINED
+            let k = rt.key(match sub { "typedarray" => "length", "map" | "set" => "size", _ => "byteLength" })
+            let n = rt.quiet_get(v, k)
             if n.is_number() { "$class(${num(n.as_num())})" } else { base.own(class) }
         }
         "proxy" => {
@@ -157,12 +160,12 @@ priv fn error_text(mut rt: js.Runtime, v: js.Value, class: str) -> str {
     let name = base.own(class)
     if own is .Some(d) && d.value.is_string() && rt.str_len(d.value) != 0 { name = rt.to_utf8(d.value) }
     let is_dom = rt.class_of(v) != js.CLASS_ERROR
-    if is_dom { let n = rt.get(v, js.sym.NAME) ?? js.UNDEFINED; if n.is_string() { name = rt.to_utf8(n) } }
-    let m = rt.get(v, js.sym.MESSAGE) ?? js.UNDEFINED
+    if is_dom { let n = rt.quiet_get(v, js.sym.NAME); if n.is_string() { name = rt.to_utf8(n) } }
+    let m = rt.quiet_get(v, js.sym.MESSAGE)
     let message = if m.is_string() { rt.to_utf8(m) } else { "" }
     let head = if message == "" { name } else { "$name: $message" }
     if is_dom { return head }
-    let s = rt.get(v, js.sym.STACK) ?? js.UNDEFINED
+    let s = rt.quiet_get(v, js.sym.STACK)
     let stack = if s.is_string() { rt.to_utf8(s) } else { "" }
     let calls = stack.find("\n    at ") ?? {
         // One that a script wrote itself stays as it is.
@@ -177,7 +180,8 @@ priv fn with_preview(mut rt: js.Runtime, v: js.Value, made: str) -> str {
     let sub = subtype_of(rt, v)
     let props: Vec<str> = []
     let more = false
-    let keys = rt.own_keys(v.ix()) catch { js.Throw { .. } => [] }
+    // Listing the keys of a proxy would run its traps.
+    let keys: Vec<js.Key> = if sub == "proxy" { [] } else { rt.own_keys(v.ix()) catch { js.Throw { .. } => [] } }
     let most: u64 = if sub == "array" { 100 } else { 5 }
     for k in keys {
         if k.is_symbol() { continue }

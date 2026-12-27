@@ -89,6 +89,28 @@ priv fn stack_data(mut rt: Runtime, o: Value, k: Key) -> Value {
     UNDEFINED
 }
 
+/// A property for a console to show: what scripts put in the way (getters, methods, proxies) is passed over, so that
+/// inspecting a value runs no code of the page.
+pub fn Runtime.quiet_get(mut rt: Runtime, o: Value, k: Key) -> Value {
+    let obj = o
+    for _ in 0..64 {
+        if !obj.is_object() || rt.class_of(obj) == CLASS_PROXY { break }
+        if ordinary_get_own(mut rt, obj.ix(), k) is .Some(d) {
+            if !d.is_accessor() { if !rt.is_callable(d.value) || rt.class_of(d.value) == CLASS_NATIVE { return d.value } }
+            else if d.get.is_object() && rt.class_of(d.get) == CLASS_NATIVE { return rt.call(d.get, o, []) ?? UNDEFINED }
+        }
+        obj = rt.plain_proto(obj)
+    }
+    UNDEFINED
+}
+/// `String(o)` by the built-in `toString`, whatever a script put before it.
+pub fn Runtime.quiet_text(mut rt: Runtime, o: Value) -> Option<str> {
+    let f = rt.quiet_get(o, js.sym.TO_STRING)
+    if !f.is_object() { return .None }
+    let s = rt.call(f, o, []) ?? return .None
+    if s.is_string() { .Some(rt.to_utf8(s)) } else { .None }
+}
+
 /// Return addresses of calls are recorded in compilation order. A runtime
 /// error not associated with a call falls back to the function position.
 priv fn stack_position(rt: Runtime, f: Frame, info: Func) -> u32 {

@@ -185,6 +185,9 @@ pub linear struct Runtime {
     pub consts: Vec<Value>
     pub funcs: Vec<Func>
     pub units: Vec<Unit>
+    /// What `Function` made before, by the place that asked and the text: units are never given back, and some pages
+    /// make the same function thousands of times.
+    pub dynamic: Map<str, u32> = Map.new()
     pub sync_hook: Option<web.SyncHook> = .None
     pub module_loader: Option<ModuleLoader> = .None
     priv modules: ModuleMap = ModuleMap {}

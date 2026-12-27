@@ -332,3 +332,18 @@ test "an object keyed by powers of two keeps no list up to the largest" {
     let near = rt.eval_script("var N = {}; for (let i = 0; i < 5000; i++) N[i * 3] = i; N", "test.js")?
     assert rt.list_cap(rt.elems(near.ix())) >= 14998
 }
+
+test "functions made of the same text at the same place share their code and nothing else" {
+    let rt = Runtime.new()?
+    defer rt.close()
+    let units = rt.units.len()
+    let v = rt.eval_script("""
+        var made = [];
+        for (var i = 0; i < 500; i++) made.push(Function('a', 'return a + (this.k || 0)'));
+        made[0].k = 1; made[1].prototype.x = 1;
+        var other = Function('a', 'return a - 1'), gen = [0, 1].map(() => Function('return this')());
+        [made[0] !== made[1], made[1].k, made[2].prototype.x, made[499].call({ k: 5 }, 2), other(3), made[7].name, made[7].length, made[3].toString() === made[4].toString(), gen[0] === globalThis].join()
+        """, "test")?
+    assert rt.to_text(v)? == "true,,,7,2,anonymous,1,true,true"
+    assert rt.units.len() - units < 12
+}

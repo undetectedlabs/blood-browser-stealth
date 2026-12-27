@@ -92,6 +92,16 @@ priv fn dynamic_function(mut rt: Runtime, id: u32, a: Args) -> Value fails { Thr
         rt.terminated = true
         fail rt.range_error("JavaScript source exceeds heap limit")
     }
+    // A template's strings object belongs to one evaluation.
+    let at: (u32, u32) = if rt.frames.is_empty() { (NIL, 0) } else { let f = rt.frames[rt.frames.len() - 1]; (f.func, f.pc) }
+    let known = if src.len() <= 4096 && !src.contains("`") { "${at.0} ${at.1} ${rt.realm} $id $src" } else { "" }
+    if known != "" && rt.dynamic.lookup(known) is .Some(func) {
+        let proto = rt.proto_from_new_target(id)?
+        let env = rt.realms[rt.realm].lexical
+        let f = closure(mut rt, func, env)
+        if proto != rt.proto(id) { rt.change_proto(f.ix(), proto.ix()) }
+        return f
+    }
     // Parse before consulting newTarget.prototype. Require the generated
     // delimiters to close the parameters and function respectively.
     let options = js.parse.Options { dynamic_params_end: params_end, web_compat: id == P_FUNCTION && rt.host.o.scripts }
@@ -106,6 +116,10 @@ priv fn dynamic_function(mut rt: Runtime, id: u32, a: Args) -> Value fails { Thr
     // Compiling the script root lets GC shed the lazy syntax and retire
     // the tree once the generated function has also been compiled.
     let f = rt.eval_program(move tree, "<Function>")?
+    if known != "" {
+        if rt.dynamic.len() >= 256 { rt.dynamic.clear() }
+        rt.dynamic.insert(move known, rt.hidden(f, 0).ix())
+    }
     if proto != rt.proto(id) { rt.change_proto(f.ix(), proto.ix()) }
     f
 }

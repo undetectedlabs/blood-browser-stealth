@@ -29,6 +29,7 @@ pub fn copy_checkpoint(move source: Runtime, move h: web.Host, mut originals: Ve
     rt.consts = source.consts.clone()
     rt.funcs = source.funcs.clone()
     rt.units = source.units.clone()
+    rt.dynamic = source.dynamic.clone()
     rt.sync_hook = source.sync_hook.clone()
     rt.module_loader = source.module_loader.clone()
     rt.modules = source.modules.clone()

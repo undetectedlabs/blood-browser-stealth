@@ -12,7 +12,10 @@ priv fn recordings() -> Vec<Recording> {
         Recording { first: REC_EC12_1, second: REC_EC12_2, v13: false, suite: "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384", group: "secp384r1", alpn: "" },
         Recording { first: REC_CHACHA12_1, second: REC_CHACHA12_2, v13: false, suite: "TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256", group: "secp256r1", alpn: "" },
         Recording { first: REC_SEALED12_1, second: REC_SEALED12_2, v13: false, suite: "TLS_RSA_WITH_AES_256_GCM_SHA384", group: "", alpn: "" },
+        Recording { first: REC_CBC12_1, second: REC_CBC12_2, v13: false, suite: "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA", group: "x25519", alpn: "" },
+        Recording { first: REC_SEALEDCBC12_1, second: REC_SEALEDCBC12_2, v13: false, suite: "TLS_RSA_WITH_AES_256_CBC_SHA", group: "", alpn: "" },
         Recording { first: REC_RSA13_1, second: REC_RSA13_2, v13: true, suite: "TLS_AES_128_GCM_SHA256", group: "x25519", alpn: "http/1.1" },
+        Recording { first: REC_HYBRID13_1, second: REC_HYBRID13_2, v13: true, suite: "TLS_AES_128_GCM_SHA256", group: "X25519MLKEM768", alpn: "" },
         Recording { first: REC_RETRY13_1, second: REC_RETRY13_2, v13: true, suite: "TLS_AES_256_GCM_SHA384", group: "secp256r1", alpn: "" },
     ]
 }

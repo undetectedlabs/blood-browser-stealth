@@ -39,9 +39,14 @@ something and we don't, and exit with 1 then.
   machine that made them, and only totals are written down here. Our `Network.loadingFailed` has a `detail` with the
   real reason, which this tool sorts by.
 
-What we don't speak, though Chrome still does: TLS 1.2 with CBC and SHA-1 (`ECDHE-RSA-AES*-SHA`, `AES*-SHA`) and RSA
-keys under 2048 bits. Blood has no AES-CBC, and in some 1,790 handshakes of Chrome's with live sites none used it. Two
-used RSA key transport with AES-GCM, which is why we have that. HTTP/3 isn't there either; sites offer it beside HTTP/2, never alone.
+What we don't speak, though Chrome 159 does: certificates with ML-DSA keys, and RSA keys under 2048 bits. The ClientHello
+names ML-DSA because Chrome's does; when a server answers with such a certificate, or only with a root of Chrome's own
+list, the client asks once more without either (`ask_less` in `pkg/tls12/certs.blood`). In some 1,790 handshakes of
+Chrome's with live sites none used CBC and two used RSA key transport with AES-GCM; both are here because the hello
+offers them. HTTP/3 isn't there either; sites offer it beside HTTP/2, never alone.
+
+`tlsrecord.py PROBE` makes `pkg/tls12/recorded_tests.blood` anew. The recordings hold for one ClientHello only, so run it
+after every change to that.
 
 ## Decisions and limits
 

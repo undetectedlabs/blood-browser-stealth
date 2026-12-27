@@ -3,8 +3,24 @@ namespace tls12
 
 priv const MAX_CERTS: u64 = 32
 
-/// Certificate, in either version's form (RFC 5246 7.4.2, RFC 8446 4.4.2).
-priv fn on_certificate(mut c: Conn, cl: Client, msg: [u8]) fails { Error } {
+/// A Certificate in fewer bytes (RFC 8879). Only Brotli was offered.
+priv fn on_compressed(mut c: Conn, mut cl: Client, msg: [u8]) fails { Error } {
+    let r = Reader_over(msg, 4)
+    if get16(mut r, msg)? != 2 { fail broken(AL_ILLEGAL, "The server compressed its certificate in a way nobody offered.") }
+    let size: u64 = 0
+    for _ in 0..3 { size = (size << 8) | get8(mut r, msg)?.to_u64() }
+    let packed = get_vec(mut r, msg, 3)?
+    done(r)?
+    if size == 0 || size > MAX_HANDSHAKE || left(packed) == 0 { fail broken(AL_BAD_CERT, "The server's compressed certificate has a strange size.") }
+    let whole: Vec<u8> = [HS_CERTIFICATE, (size >> 16).to_u8(), ((size >> 8) & 0xff).to_u8(), (size & 0xff).to_u8()]
+    let n = brotli.decompress_into(of(msg, packed), size, mut whole) catch { _ => 0 }
+    if n != size { fail broken(AL_BAD_CERT, "The server's compressed certificate can't be read.") }
+    on_certificate(mut c, mut cl, whole, msg)?
+}
+
+/// Certificate, in either version's form (RFC 5246 7.4.2, RFC 8446 4.4.2). `sent` is what came for it, which the
+/// transcript has.
+priv fn on_certificate(mut c: Conn, mut cl: Client, msg: [u8], sent: [u8]) fails { Error } {
     let r = Reader_over(msg, 4)
     if c.v13 {
         let context = get_vec(mut r, msg, 1)?
@@ -19,7 +35,13 @@ priv fn on_certificate(mut c: Conn, cl: Client, msg: [u8]) fails { Error } {
         if left(one) == 0 { fail broken(AL_DECODE, "The server sent an empty certificate.") }
         if c.v13 {
             let exts = get_vec(mut list, msg, 2)?
-            if left(exts) != 0 { fail broken(AL_UNSUPPORTED_EXT, "The server answered a TLS extension nobody offered.") }
+            // Nothing is done with what may be here, as in Chrome on this system.
+            while left(exts) > 0 {
+                let ty = get16(mut exts, msg)?
+                let _ = get_vec(mut exts, msg, 2)?
+                if ty == EXT_TRUST_ANCHORS && c.ahead { c.anchored = true }
+                if ty != EXT_STATUS && ty != EXT_TIMESTAMPS && ty != EXT_TRUST_ANCHORS { fail broken(AL_UNSUPPORTED_EXT, "The server answered a TLS extension nobody offered.") }
+            }
         }
         certs.push(std.bytes.Span { off: one.at.to_u32(), len: left(one).to_u32() })
     }
@@ -27,6 +49,13 @@ priv fn on_certificate(mut c: Conn, cl: Client, msg: [u8]) fails { Error } {
     let first = certs[0]
     let leaf = msg[first.off.to_u64()..first.off.to_u64() + first.len.to_u64()]
     c.leaf = std.slice.to_vec(leaf)
+    if c.ahead && c.v13 {
+        for one in certs {
+            if !names_ml_dsa(of(msg, reader_of(one))) { continue }
+            ask_less(mut cl, c.host)
+            fail Error { kind: .BadCertificate, message: "The certificate of ${c.host} has a post-quantum key or signature (ML-DSA), which this browser can't check.", again: true, answer: AL_UNSUPPORTED_CERT }
+        }
+    }
     if c.insecure {
         // Old and odd forms the strict parser refuses still have a key, and nobody vouches for it here.
         let cert = try { tls.Cert.parse_anchor(c.leaf)? } catch {
@@ -39,13 +68,40 @@ priv fn on_certificate(mut c: Conn, cl: Client, msg: [u8]) fails { Error } {
         c.key = .Some(cert.key)
         c.not_after = cert.not_after
     } else {
-        let v = verify(cl, msg, certs, c.name, c.host, c.now)?
+        let v = match move (try verify(cl, msg, certs, c.name, c.host, c.now)) {
+            .Ok(v) => v
+            .Err(e) => {
+                // The server thinks that we have a root which we named and lack.
+                if c.anchored && e.kind is .UnknownIssuer | .MissingIntermediate | .BadCertificate {
+                    ask_less(mut cl, c.host)
+                    e.again = true
+                }
+                fail e
+            }
+        }
         c.key = .Some(v.leaf.key)
         c.not_after = v.leaf.not_after
     }
-    absorb(mut c.transcript, msg)
+    absorb(mut c.transcript, sent)
     if !c.v13 && SUITES[c.suite].sealed { seal12(mut c)? }
     c.step = if c.v13 { .Verify13 } else if SUITES[c.suite].sealed { .Done12 } else { .Key12 }
+}
+
+/// The next hello to this host names neither ML-DSA nor any root.
+priv fn ask_less(mut cl: Client, host: str) {
+    if cl.classic.len() >= 256 { cl.classic.clear() }
+    cl.classic.push(own(host))
+}
+
+/// Whether id-ml-dsa-44, 65 or 87 (2.16.840.1.101.3.4.3.17 to 19) is in a certificate's DER.
+priv fn names_ml_dsa(der: [u8]) -> bool {
+    let id: [u8] = [0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03]
+    let at = find(der, id, 0)
+    while at + id.len < der.len {
+        if der[at + id.len] >= 17 && der[at + id.len] <= 19 { return true }
+        at = find(der, id, at + 1)
+    }
+    false
 }
 
 priv fn verify(cl: Client, msg: [u8], certs: Vec<std.bytes.Span>, name: tls.ServerName, host: str, now: i64) -> tls.Verified fails { Error } {

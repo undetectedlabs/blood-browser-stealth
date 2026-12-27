@@ -13,7 +13,7 @@ priv fn retry13(mut c: Conn, msg: [u8], suite: u64, x: HelloExts, last: bool, mu
         done(b2)?
         let known = false
         for g in GROUPS { if g == group { known = true } }
-        if !known || group == c.group { fail broken(AL_ILLEGAL, "The server asked for a key exchange group that makes no sense.") }
+        if !known || in_first(group) { fail broken(AL_ILLEGAL, "The server asked for a key exchange group that makes no sense.") }
     }
     let cookie: [u8] = if x.cookie is .Some(b) {
         let b2 = b
@@ -23,7 +23,7 @@ priv fn retry13(mut c: Conn, msg: [u8], suite: u64, x: HelloExts, last: bool, mu
         if left(one) == 0 || left(one) > 32768 { fail broken(AL_DECODE, "The server sent a TLS cookie of a strange size.") }
         of(msg, one)
     } else { "" }
-    if group == c.group && cookie.len == 0 { fail broken(AL_ILLEGAL, "The server asked for the same TLS hello again.") }
+    if group == 0 && cookie.len == 0 { fail broken(AL_ILLEGAL, "The server asked for the same TLS hello again.") }
     // The first hello is replaced by its hash (RFC 8446 4.4.1).
     let alg = SUITES[suite].hash
     let n = alg.len()
@@ -45,12 +45,13 @@ priv fn retry13(mut c: Conn, msg: [u8], suite: u64, x: HelloExts, last: bool, mu
 priv fn accept13(mut c: Conn, msg: [u8], suite: u64, x: HelloExts, last: bool) fails { Error } {
     at_boundary(last)?
     if c.retried && suite != c.suite { fail broken(AL_ILLEGAL, "The server changed its cipher suite between hellos.") }
-    if x.cookie is .Some(_) { fail broken(AL_UNSUPPORTED_EXT, "The server sent a cookie where none belongs.") }
+    if x.cookie is .Some(_) || x.ech { fail broken(AL_UNSUPPORTED_EXT, "The server sent a cookie where none belongs.") }
     let share = x.share ?? fail broken(AL_MISSING_EXT, "The server sent no key share.")
     let group = get16(mut share, msg)?
     let peer = get_vec(mut share, msg, 2)?
     done(share)?
-    if group != c.group { fail broken(AL_ILLEGAL, "The server used a key exchange group nobody offered.") }
+    if if c.group == 0 { !in_first(group) } else { group != c.group } { fail broken(AL_ILLEGAL, "The server used a key exchange group nobody offered.") }
+    c.group = group
     c.v13 = true
     c.suite = suite
     let alg = SUITES[suite].hash
@@ -64,7 +65,7 @@ priv fn accept13(mut c: Conn, msg: [u8], suite: u64, x: HelloExts, last: bool) f
         c.not_after = t.not_after
     }
     c.offer = .None
-    let shared: [u8; 48] = [0; 48]
+    let shared: [u8; 64] = [0; 64]
     let len = agree(c.seed, group, of(msg, peer), mut shared)?
     wipe(mut c.seed)
     let zeros: [u8; 48] = [0; 48]
@@ -102,9 +103,20 @@ priv fn on_extensions(mut c: Conn, msg: [u8]) fails { Error } {
             }
             10 => check_pairs(msg, b)?
             16 => read_alpn(mut c, msg, b)?
+            // The server's settings come again as HTTP/2 frames.
+            EXT_ALPS if c.offered.contains("h2") => c.alps = true
+            // Where a real ECH offer would have been taken. Ours was GREASE (RFC 9849 6.2).
+            EXT_ECH => {
+                let configs = get_vec(mut b, msg, 2)?
+                done(b)?
+                if left(configs) == 0 { fail broken(AL_DECODE, "The server sent an empty list of ECH configurations.") }
+            }
+            // The anchors the server could have used.
+            EXT_TRUST_ANCHORS => {}
             _ => fail broken(AL_UNSUPPORTED_EXT, "The server answered a TLS extension nobody offered.")
         }
     }
+    if c.alps && c.alpn != "h2" { fail broken(AL_ILLEGAL, "The server sent settings of a protocol it didn't choose.") }
     absorb(mut c.transcript, msg)
     c.step = if c.resumed { .Fin13 } else { .Cert13 }
 }
@@ -191,6 +203,13 @@ priv fn on_finished13(mut c: Conn, msg: [u8], last: bool, mut wire: std.bytes.By
     tls.derive_secret(alg, c.secret[0..n], "c ap traffic", sum[0..n], mut ours[0..n])
     tls.derive_secret(alg, c.secret[0..n], "s ap traffic", sum[0..n], mut theirs[0..n])
     if !c.retried { push_plain(REC_CCS, 0x0303, [1], mut wire) }
+    if c.alps {
+        // Ours are empty, as Chrome's: all of them come as frames.
+        let ours_too: [u8; 10] = [HS_ENCRYPTED_EXTENSIONS, 0, 0, 6, 0, 4, 0x44, 0xcd, 0, 0]
+        push_message(mut c, ours_too, mut wire)
+        absorb(mut c.transcript, ours_too)
+        let _ = digest(c.transcript, mut sum)
+    }
     if c.asked_cert {
         let none: [u8; 8] = [HS_CERTIFICATE, 0, 0, 4, 0, 0, 0, 0]
         push_message(mut c, none, mut wire)

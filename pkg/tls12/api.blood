@@ -92,6 +92,8 @@ pub struct Error {
     /// The attempted chain, including fetched intermediates.
     /// Untrusted input for Windows root discovery. Never a trust anchor.
     pub untrusted_chain: Vec<u8> = []
+    /// Another connection to this host, with the same `Client`, asks for less and may succeed.
+    pub again: bool = false
     /// The alert the peer sent, when `kind` is `Alert`.
     pub code: u8 = 0
     /// The alert to answer with; 255 for none.
@@ -104,7 +106,7 @@ pub struct Info {
     pub version: Version
     /// The IANA name, such as "TLS_AES_128_GCM_SHA256".
     pub suite: str
-    /// "x25519", "secp256r1", "secp384r1", or "" for a TLS 1.2 resumption, which exchanges no keys.
+    /// "X25519MLKEM768", "x25519", "secp256r1", "secp384r1", or "" for a TLS 1.2 resumption, which exchanges no keys.
     pub group: str
     pub resumed: bool
     /// The leaf's last valid second, Unix time. 0 when it wasn't read.
@@ -118,10 +120,12 @@ pub struct Client {
     priv roots: tls.TrustStore
     priv extra: Vec<Vec<u8>>
     priv tickets: Vec<Ticket>
+    /// Hosts that answered `SIGNATURES_PQ` or `ANCHORS` with a certificate that can't be checked here.
+    priv classic: Vec<str>
 }
 
 pub fn Client.new(move roots: tls.TrustStore, move options: Options) -> Client {
-    Client { options, roots, extra: [], tickets: [] }
+    Client { options, roots, extra: [], tickets: [], classic: [] }
 }
 
 /// Add a certificate (DER or PEM) that may help build a chain. It is not trusted by itself: it must
@@ -175,7 +179,7 @@ pub struct Conn {
     priv transcript: Transcript
     priv v13: bool
     priv suite: u64
-    /// The group of the key share sent, later the one used.
+    /// The group of the key share a retried hello has, later the one used. 0 for the first hello's two.
     priv group: u16
     priv retried: bool
     priv read: Half
@@ -186,12 +190,20 @@ pub struct Conn {
     priv write_secret: [u8; 48]
     priv resumption: [u8; 48]
     /// Our (EC)DHE result in TLS 1.2, between the server's key and our flight.
-    priv shared: [u8; 48]
+    priv shared: [u8; 64]
     priv shared_len: u64
     priv share: Vec<u8>
     priv extended: bool
     priv wants_ticket: bool
     priv asked_cert: bool
+    /// TLS 1.2: the server may send the certificate's status.
+    priv wants_status: bool
+    /// The hello has `SIGNATURES_PQ` and `ANCHORS`.
+    priv ahead: bool
+    /// The server chose its certificate by `ANCHORS`.
+    priv anchored: bool
+    /// The server takes our settings in the handshake.
+    priv alps: bool
     priv offer: Option<Ticket>
     priv resumed: bool
     priv leaf: Vec<u8>
@@ -220,10 +232,10 @@ pub fn Conn.new(mut cl: Client, host: str, alpn: [str], seed: [u8; 32], now: i64
         offered, alpn: "", seed,
         client_random: expand(seed, "client random"), server_random: [0; 32], session_id: expand(seed, "session id"),
         inbox: std.bytes.Bytes.new(), hs: std.bytes.Bytes.new(), raw: std.bytes.Bytes.with_capacity(512),
-        transcript: transcript_new(.Sha256), v13: false, suite: 0, group: G_X25519, retried: false,
+        transcript: transcript_new(.Sha256), v13: false, suite: 0, group: 0, retried: false,
         read: half_off(), write: half_off(), secret: [0; 48], read_secret: [0; 48], write_secret: [0; 48],
-        resumption: [0; 48], shared: [0; 48], shared_len: 0, share: [], extended: false, wants_ticket: false,
-        asked_cert: false, offer: .None, resumed: false, leaf: [], key: .None, not_after: 0, truncated: false, idle: 0,
+        resumption: [0; 48], shared: [0; 64], shared_len: 0, share: [], extended: false, wants_ticket: false,
+        asked_cert: false, wants_status: false, ahead: !cl.classic.contains(host), anchored: false, alps: false, offer: .None, resumed: false, leaf: [], key: .None, not_after: 0, truncated: false, idle: 0,
     }
     if now < -9223372036 || now > 9223372036 {
         c.state = .Failed
@@ -246,8 +258,8 @@ pub fn Conn.new(mut cl: Client, host: str, alpn: [str], seed: [u8; 32], now: i64
 /// to `plain`, and bytes to send to `wire`: send those even when the answer is `Failed`.
 pub fn Conn.receive(mut c: Conn, mut cl: Client, bytes: [u8], mut plain: std.bytes.Bytes, mut wire: std.bytes.Bytes) -> State {
     if c.state is .Failed | .Closed { return c.state }
-    try { feed(mut c, mut cl, bytes, mut plain, mut wire)? } catch { Error { kind, message, issuer_url, untrusted_chain, code, answer } => {
-        fail_with(mut c, Error { kind, message, issuer_url, untrusted_chain, code, answer }, mut wire)
+    try { feed(mut c, mut cl, bytes, mut plain, mut wire)? } catch { Error { kind, message, issuer_url, untrusted_chain, again, code, answer } => {
+        fail_with(mut c, Error { kind, message, issuer_url, untrusted_chain, again, code, answer }, mut wire)
     } }
     c.state
 }

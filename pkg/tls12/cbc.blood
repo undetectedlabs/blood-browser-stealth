@@ -1,0 +1,330 @@
+/// AES-CBC with HMAC-SHA1, the way TLS 1.2 protects records without an AEAD (RFC 5246 6.2.3.2). Browsers still offer
+/// it, last, for servers that have nothing better.
+///
+/// The MAC is under the encryption, so whoever can change a record learns from anything that depends on the padding,
+/// time included (Vaudenay 2002, Lucky Thirteen 2013). Nothing here branches on, or indexes with, what was decrypted
+/// until one answer has come out of padding and MAC together. AES has no tables for the same reason: it works on
+/// bits, 64 bytes at a time.
+namespace tls12
+
+priv const MAC_LEN: u64 = 20
+
+/// One direction's keys. `keys` holds the round keys, eight planes each.
+priv struct Cbc { priv rounds: u64, priv keys: [u64; 120], priv mac: [u8; 20] }
+
+/// Flip an 8 by 8 matrix of bits: bit k of byte i becomes bit i of byte k.
+priv fn flip8(v: u64) -> u64 {
+    let x = v
+    let a = (x ^ (x >> 7)) & 0x00AA00AA00AA00AA
+    x = x ^ a ^ (a << 7)
+    let b = (x ^ (x >> 14)) & 0x0000CCCC0000CCCC
+    x = x ^ b ^ (b << 14)
+    let c = (x ^ (x >> 28)) & 0x00000000F0F0F0F0
+    x ^ c ^ (c << 28)
+}
+
+/// Four blocks as eight planes: plane k has bit k of every byte.
+priv fn to_planes(b: [u8; 64]) -> [u64; 8] {
+    let p: [u64; 8] = [0; 8]
+    for j in 0u64..8u64 {
+        let w: u64 = 0
+        for i in 0u64..8u64 { w |= b[8 * j + i].to_u64() << (8 * i) }
+        w = flip8(w)
+        for k in 0u64..8u64 { p[k] |= ((w >> (8 * k)) & 0xff) << (8 * j) }
+    }
+    p
+}
+
+priv fn from_planes(p: [u64; 8]) -> [u8; 64] {
+    let b: [u8; 64] = [0; 64]
+    for j in 0u64..8u64 {
+        let w: u64 = 0
+        for k in 0u64..8u64 { w |= ((p[k] >> (8 * j)) & 0xff) << (8 * k) }
+        w = flip8(w)
+        for i in 0u64..8u64 { b[8 * j + i] = ((w >> (8 * i)) & 0xff).to_u8() }
+    }
+    b
+}
+
+/// Products and squares in GF(2^8) modulo x^8 + x^4 + x^3 + x + 1.
+priv fn reduce(c0: [u64; 15]) -> [u64; 8] {
+    let c = c0
+    let i: u64 = 14
+    while i >= 8 {
+        c[i - 8] ^= c[i]
+        c[i - 7] ^= c[i]
+        c[i - 5] ^= c[i]
+        c[i - 4] ^= c[i]
+        i -= 1
+    }
+    let out: [u64; 8] = [0; 8]
+    for k in 0u64..8u64 { out[k] = c[k] }
+    out
+}
+
+priv fn times(a: [u64; 8], b: [u64; 8]) -> [u64; 8] {
+    let c: [u64; 15] = [0; 15]
+    for i in 0u64..8u64 { for j in 0u64..8u64 { c[i + j] ^= a[i] & b[j] } }
+    reduce(c)
+}
+
+priv fn square(a: [u64; 8]) -> [u64; 8] {
+    let c: [u64; 15] = [0; 15]
+    for i in 0u64..8u64 { c[2 * i] = a[i] }
+    reduce(c)
+}
+
+/// x^254, which is 1/x, and 0 for 0.
+priv fn inverse(x: [u64; 8]) -> [u64; 8] {
+    let x2 = square(x)
+    let x3 = times(x2, x)
+    let x12 = square(square(x3))
+    let x15 = times(x12, x3)
+    let x240 = square(square(square(square(x15))))
+    times(times(x240, x12), x2)
+}
+
+priv fn sub_bytes(p: [u64; 8]) -> [u64; 8] {
+    let b = inverse(p)
+    let s: [u64; 8] = [0; 8]
+    for i in 0u64..8u64 { s[i] = b[i] ^ b[(i + 7) % 8] ^ b[(i + 6) % 8] ^ b[(i + 5) % 8] ^ b[(i + 4) % 8] }
+    for i in [0u64, 1, 5, 6] { s[i] = ~s[i] }
+    s
+}
+
+priv fn unsub_bytes(p: [u64; 8]) -> [u64; 8] {
+    let b: [u64; 8] = [0; 8]
+    for i in 0u64..8u64 { b[i] = p[(i + 7) % 8] ^ p[(i + 5) % 8] ^ p[(i + 2) % 8] }
+    for i in [0u64, 2] { b[i] = ~b[i] }
+    inverse(b)
+}
+
+/// Rows lie 4 bits apart in each block's 16 bits. Row r moves `by` r columns.
+priv fn shift_rows(p: [u64; 8], back: bool) -> [u64; 8] {
+    let out: [u64; 8] = [0; 8]
+    for k in 0u64..8u64 {
+        let x = p[k]
+        let one = ((x >> 4) & 0x0fff0fff0fff0fff) | ((x << 12) & 0xf000f000f000f000)
+        let two = ((x >> 8) & 0x00ff00ff00ff00ff) | ((x << 8) & 0xff00ff00ff00ff00)
+        let three = ((x >> 12) & 0x000f000f000f000f) | ((x << 4) & 0xfff0fff0fff0fff0)
+        let (second, fourth) = if back { (three, one) } else { (one, three) }
+        out[k] = (x & 0x1111111111111111) | (second & 0x2222222222222222) | (two & 0x4444444444444444) | (fourth & 0x8888888888888888)
+    }
+    out
+}
+
+priv fn double(p: [u64; 8]) -> [u64; 8] {
+    let c: [u64; 15] = [0; 15]
+    for i in 0u64..8u64 { c[i + 1] = p[i] }
+    reduce(c)
+}
+
+priv fn mix_columns(p: [u64; 8]) -> [u64; 8] {
+    let next: [u64; 8] = [0; 8]
+    let sum: [u64; 8] = [0; 8]
+    for k in 0u64..8u64 {
+        next[k] = ((p[k] >> 1) & 0x7777777777777777) | ((p[k] << 3) & 0x8888888888888888)
+        sum[k] = p[k] ^ next[k]
+    }
+    let out = double(sum)
+    for k in 0u64..8u64 { out[k] ^= next[k] ^ ((sum[k] >> 2) & 0x3333333333333333) ^ ((sum[k] << 2) & 0xcccccccccccccccc) }
+    out
+}
+
+/// The inverse is the same with 4 (a + a two rows on) added first.
+priv fn unmix_columns(p: [u64; 8]) -> [u64; 8] {
+    let far: [u64; 8] = [0; 8]
+    for k in 0u64..8u64 { far[k] = p[k] ^ ((p[k] >> 2) & 0x3333333333333333) ^ ((p[k] << 2) & 0xcccccccccccccccc) }
+    let four = double(double(far))
+    for k in 0u64..8u64 { four[k] ^= p[k] }
+    mix_columns(four)
+}
+
+priv fn add_round(k: Cbc, round: u64, mut p: [u64; 8]) { for i in 0u64..8u64 { p[i] ^= k.keys[8 * round + i] } }
+
+/// `key` is 16 or 32 bytes, `mac` 20.
+priv fn cbc_new(key: [u8], mac: [u8]) -> Cbc {
+    let words = key.len / 4
+    let k = Cbc { rounds: words + 6, keys: [0; 120], mac: [0; 20] }
+    for i in 0..MAC_LEN { k.mac[i] = mac[i] }
+    let w: [u8; 240] = [0; 240]
+    for i in 0..key.len { w[i] = key[i] }
+    let rcon: u8 = 1
+    for i in words..4 * (k.rounds + 1) {
+        let t: [u8; 64] = [0; 64]
+        for j in 0u64..4u64 { t[j] = w[4 * (i - 1) + j] }
+        if i % words == 0 {
+            let first = t[0]
+            t[0] = t[1]; t[1] = t[2]; t[2] = t[3]; t[3] = first
+            t = from_planes(sub_bytes(to_planes(t)))
+            t[0] ^= rcon
+            // Public: it depends on the round alone.
+            rcon = if rcon == 0x80 { 0x1b } else { rcon << 1 }
+        } else if words == 8 && i % 8 == 4 { t = from_planes(sub_bytes(to_planes(t))) }
+        for j in 0u64..4u64 { w[4 * i + j] = w[4 * (i - words) + j] ^ t[j] }
+        wipe(mut t)
+    }
+    for r in 0..k.rounds + 1 {
+        let four: [u8; 64] = [0; 64]
+        for i in 0u64..64u64 { four[i] = w[16 * r + i % 16] }
+        let p = to_planes(four)
+        for i in 0u64..8u64 { k.keys[8 * r + i] = p[i] }
+        wipe(mut four)
+    }
+    wipe(mut w)
+    k
+}
+
+priv fn encrypt4(k: Cbc, b: [u8; 64]) -> [u8; 64] {
+    let p = to_planes(b)
+    add_round(k, 0, mut p)
+    for r in 1..k.rounds {
+        p = mix_columns(shift_rows(sub_bytes(p), false))
+        add_round(k, r, mut p)
+    }
+    p = shift_rows(sub_bytes(p), false)
+    add_round(k, k.rounds, mut p)
+    from_planes(p)
+}
+
+priv fn decrypt4(k: Cbc, b: [u8; 64]) -> [u8; 64] {
+    let p = to_planes(b)
+    add_round(k, k.rounds, mut p)
+    let r = k.rounds - 1
+    while r > 0 {
+        p = unsub_bytes(shift_rows(p, true))
+        add_round(k, r, mut p)
+        p = unmix_columns(p)
+        r -= 1
+    }
+    p = unsub_bytes(shift_rows(p, true))
+    add_round(k, 0, mut p)
+    from_planes(p)
+}
+
+/// All ones when a < b, else 0. Both stay far below 2^63.
+priv fn below(a: u64, b: u64) -> u64 { std.crypto.ct_mask_u64(a.wrapping_sub(b) >> 63) }
+priv fn same(a: u64, b: u64) -> u64 { std.crypto.ct_mask_u64(std.crypto.ct_is_zero_u64(a ^ b)) }
+
+priv fn sha1_block(mut h: [u32; 5], m: [u32; 16]) {
+    let w: [u32; 80] = [0; 80]
+    for i in 0u64..16u64 { w[i] = m[i] }
+    for i in 16u64..80u64 { w[i] = std.u32.rotate_left(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1) }
+    let a = h[0]
+    let b = h[1]
+    let c = h[2]
+    let d = h[3]
+    let e = h[4]
+    for i in 0u64..80u64 {
+        let (f, k): (u32, u32) = if i < 20 { ((b & c) | (~b & d), 0x5a827999) } else if i < 40 { (b ^ c ^ d, 0x6ed9eba1) }
+            else if i < 60 { ((b & c) | (b & d) | (c & d), 0x8f1bbcdc) } else { (b ^ c ^ d, 0xca62c1d6) }
+        let t = std.u32.rotate_left(a, 5).wrapping_add(f).wrapping_add(e).wrapping_add(k).wrapping_add(w[i])
+        e = d
+        d = c
+        c = std.u32.rotate_left(b, 30)
+        b = a
+        a = t
+    }
+    h[0] = h[0].wrapping_add(a)
+    h[1] = h[1].wrapping_add(b)
+    h[2] = h[2].wrapping_add(c)
+    h[3] = h[3].wrapping_add(d)
+    h[4] = h[4].wrapping_add(e)
+}
+
+/// HMAC-SHA1 over `head` and the first `n` bytes of `data`, in a time that tells `data.len` but not `n`. Every block
+/// that could be the last is hashed as if it were, and only the true one's state is kept.
+priv fn hidden_mac(key: [u8; 20], head: [u8; 13], data: [u8], n: u64) -> [u8; 20] {
+    let h: [u32; 5] = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0]
+    let m: [u32; 16] = [0x36363636; 16]
+    for i in 0u64..20u64 { m[i / 4] ^= key[i].to_u32() << (24 - 8 * (i % 4)).to_u32() }
+    sha1_block(mut h, m)
+    let end = 13 + n
+    let last = (end + 8) >> 6
+    // The key's block counts too.
+    let bits = (end + 64) << 3
+    let kept: [u32; 5] = [0; 5]
+    for b in 0..(13 + data.len + 8) / 64 + 1 {
+        m = [0; 16]
+        for j in 0u64..64u64 {
+            let at = 64 * b + j
+            let byte: u64 = if at < 13 { head[at].to_u64() } else if at - 13 < data.len { data[at - 13].to_u64() } else { 0 }
+            byte = (byte & below(at, end)) | (0x80 & same(at, end))
+            m[j / 4] |= byte.to_u32() << (24 - 8 * (j % 4)).to_u32()
+        }
+        let is_last = same(b, last)
+        m[15] |= (bits & is_last & 0xffff_ffff).to_u32()
+        sha1_block(mut h, m)
+        for i in 0u64..5u64 { kept[i] |= (h[i].to_u64() & is_last).to_u32() }
+    }
+    let outer: [u8; 84] = [0x5c; 84]
+    for i in 0u64..20u64 {
+        outer[i] ^= key[i]
+        outer[64 + i] = ((kept[i / 4] >> (24 - 8 * (i % 4)).to_u32()) & 0xff).to_u8()
+    }
+    let out = std.crypto.sha1(outer)
+    wipe(mut outer)
+    out
+}
+
+/// Take a record's body apart: IV, then blocks with the content, its MAC and the padding. The content goes to `out`.
+priv fn cbc_open(k: Cbc, seq: u64, kind: u8, body: [u8], mut out: std.bytes.Bytes) -> bool {
+    if body.len < 48 || body.len % 16 != 0 { return false }
+    let n = body.len - 16
+    let data: Vec<u8> = Vec.with_capacity(n)
+    let at: u64 = 0
+    while at < n {
+        let some = std.num.min<u64>(64, n - at)
+        let b: [u8; 64] = [0; 64]
+        for i in 0..some { b[i] = body[16 + at + i] }
+        let p = decrypt4(k, b)
+        for i in 0..some { data.push(p[i] ^ body[at + i]) }
+        wipe(mut p)
+        at += some
+    }
+    // The last byte says how many more like it came before.
+    let pad = data[n - 1].to_u64()
+    let good = below(pad + MAC_LEN, n)
+    for i in 1..std.num.min<u64>(256, n) {
+        good &= ~(below(i - 1, pad) & ~same(data[n - 1 - i].to_u64(), pad))
+    }
+    // With bad padding the rest goes on as if there were none.
+    let size = n - MAC_LEN - (good & (pad + 1))
+    let head = aad12(seq, kind, size)
+    let want = hidden_mac(k.mac, head, data.view_of()[0..n - MAC_LEN], size)
+    let from = if n > 256 + MAC_LEN { n - 256 - MAC_LEN } else { 0 }
+    for i in 0..MAC_LEN {
+        let got: u64 = 0
+        for j in from..n { got |= data[j].to_u64() & same(j, size + i) }
+        good &= same(got, want[i].to_u64())
+    }
+    let ok = good != 0
+    if ok { out.push_bytes(data.view_of()[0..size]) }
+    for i in 0..n { data[i] = 0 }
+    ok
+}
+
+/// Append the protected form of `plain`: a fresh IV, then the blocks.
+priv fn cbc_seal(k: Cbc, seq: u64, kind: u8, plain: [u8], mut out: std.bytes.Bytes) {
+    let input = std.bytes.Bytes.with_capacity(plain.len + 64)
+    input.push_bytes(aad12(seq, kind, plain.len))
+    input.push_bytes(plain)
+    let mac = std.crypto.hmac_sha1(k.mac, input.view_of())
+    input.push_bytes(mac)
+    let text = input.len() - 13
+    let pad = 15 - text % 16
+    for _ in 0..pad + 1 { input.push_byte(pad.to_u8()) }
+    // The record's number under the key is an IV nobody can guess (NIST SP 800-38A, appendix C).
+    let b: [u8; 64] = [0; 64]
+    for i in 0u64..8u64 { b[8 + i] = ((seq >> (56 - 8 * i)) & 0xff).to_u8() }
+    b = encrypt4(k, b)
+    out.push_bytes(b[0..16])
+    let at: u64 = 0
+    while at < text + pad + 1 {
+        for i in 0u64..16u64 { b[i] ^= input.byte(13 + at + i) }
+        b = encrypt4(k, b)
+        out.push_bytes(b[0..16])
+        at += 16
+    }
+    input.zeroize()
+}

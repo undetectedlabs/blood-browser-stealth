@@ -1,0 +1,272 @@
+/// What the ClientHello says, held against Chrome's own.
+namespace tls12
+
+/// A hello taken apart: suites, extensions in order with their bodies.
+priv struct Taken { priv suites: Vec<u16>, priv ids: Vec<u16>, priv bodies: Vec<Vec<u8>> }
+
+priv fn take_apart(hello: [u8]) -> Taken fails { Error } {
+    // Record header, message header, version, random.
+    let r = Reader_over(hello, 5 + 4 + 2 + 32)
+    let _ = get_vec(mut r, hello, 1)?
+    let t = Taken { suites: [], ids: [], bodies: [] }
+    let s = get_vec(mut r, hello, 2)?
+    while left(s) > 0 { t.suites.push(get16(mut s, hello)?) }
+    let _ = get_vec(mut r, hello, 1)?
+    let e = get_vec(mut r, hello, 2)?
+    done(r)?
+    while left(e) > 0 {
+        t.ids.push(get16(mut e, hello)?)
+        let b = get_vec(mut e, hello, 2)?
+        t.bodies.push(std.slice.to_vec(of(hello, b)))
+    }
+    t
+}
+
+priv fn hello_of(n: u8, alpn: Vec<str>, move options: Options) -> std.bytes.Bytes {
+    let cl = test_client(move options)
+    let wire = std.bytes.Bytes.new()
+    let _ = Conn.new(mut cl, "localhost", alpn, [n; 32], T_NOW, mut wire)
+    wire
+}
+
+priv fn body(t: Taken, id: u16) -> Vec<u8> { t.bodies[t.ids.index_of(id) ?? 0].clone() }
+priv fn is_grease(v: u16) -> bool { v & 0x0f0f == 0x0a0a && v >> 8 == v & 0xff }
+priv fn hex4(v: u16) -> str { std.enc.hex_str([(v >> 8).to_u8(), (v & 0xff).to_u8()]) }
+
+/// JA4 (github.com/FoxIO-LLC/ja4) of a hello over TCP with a name and HTTP/2.
+priv fn ja4(t: Taken) -> str {
+    let suites: Vec<str> = []
+    for s in t.suites { if !is_grease(s) { suites.push(hex4(s)) } }
+    let exts: Vec<str> = []
+    let count: u64 = 0
+    let sigs: Vec<str> = []
+    // GREASE is passed over among these too.
+    for i in 0..t.ids.len() {
+        if is_grease(t.ids[i]) { continue }
+        count += 1
+        if t.ids[i] != 0 && t.ids[i] != 16 { exts.push(hex4(t.ids[i])) }
+        if t.ids[i] == 13 { for k in 1..t.bodies[i].len() / 2 {
+            let s = std.bytes.load_u16_be(t.bodies[i], 2 * k)
+            if !is_grease(s) { sigs.push(hex4(s)) }
+        } }
+    }
+    suites.sort()
+    exts.sort()
+    let a = std.enc.hex_str(std.crypto.sha256(std.text.join(suites, ",")))
+    let b = std.enc.hex_str(std.crypto.sha256("${std.text.join(exts, ",")}_${std.text.join(sigs, ",")}"))
+    "t13d${suites.len()}${count}h2_${a[..12]}_${b[..12]}"
+}
+
+// Recorded from Chromium 159.0.8154.58; the same since stable Chrome 152.
+test "the hello has the JA4 of stable Chrome, on every connection" {
+    for n in 1u8..40u8 {
+        let t = take_apart(hello_of(n, ["h2", "http/1.1"], Options {}))?
+        assert ja4(t) == "t13d1517h2_8daaf6152771_cb7bf5808d99"
+    }
+}
+
+test "suites, groups, shares, versions and the rest are written as Chrome 159 writes them" {
+    let t = take_apart(hello_of(3, ["h2", "http/1.1"], Options {}))?
+    assert is_grease(t.suites[0])
+    assert t.suites.view_of()[1..] == [0x1301u16, 0x1302, 0x1303, 0xc02b, 0xc02f, 0xc02c, 0xc030, 0xcca9, 0xcca8, 0xc013, 0xc014, 0x009c, 0x009d, 0x002f, 0x0035]
+    // Bodies recorded from Chromium 159.0.8154.58.
+    let want: Vec<(u16, str)> = [
+        (0, "000c0000096c6f63616c686f7374"), (5, "0100000000"), (11, "0100")
+        (16, "000c02683208687474702f312e31"), (18, ""), (23, ""), (27, "020002"), (35, ""), (45, "0101"), (0x44cd, "0003026832"), (0xff01, "00")
+    ]
+    for (id, body) in want {
+        let at = t.ids.index_of(id) ?? { assert false; 0 }
+        assert std.enc.hex_str(t.bodies[at]) == body
+    }
+    let last = t.ids.len() - 1
+    assert is_grease(t.ids[0]) && t.bodies[0].is_empty() && is_grease(t.ids[last]) && t.bodies[last] == [0u8]
+    let groups = body(t, 10)
+    assert groups.len() == 12 && is_grease(std.bytes.load_u16_be(groups, 2)) && std.enc.hex_str(groups.view_of()[4..]) == "11ec001d00170018"
+    let share = body(t, 51)
+    // GREASE has the same value as among the groups, and one byte; then the hybrid's 1,216, and X25519 with another key.
+    assert std.enc.hex_str(share.view_of()[0..2]) == "04ed" && share.view_of()[2..4] == groups.view_of()[2..4] && std.enc.hex_str(share.view_of()[4..11]) == "00010011ec04c0"
+    assert share.len() == 1263 && std.enc.hex_str(share.view_of()[1227..1231]) == "001d0020" && share.view_of()[1195..1227] != share.view_of()[1231..1263]
+    let sigs = body(t, 13)
+    assert sigs[1] == 24 && is_grease(std.bytes.load_u16_be(sigs, 2)) && std.enc.hex_str(sigs.view_of()[4..]) == "09040905090604030804040105030805050108060601"
+    let anchors = body(t, 0xca34)
+    assert anchors.len() == 186 && std.enc.hex_str(anchors.view_of()[0..8]) == "00b80582df130201"
+    let versions = body(t, 43)
+    assert versions[0] == 6 && is_grease(std.bytes.load_u16_be(versions, 1)) && std.enc.hex_str(versions.view_of()[3..]) == "03040303"
+    let ech = body(t, 0xfe0d)
+    assert std.enc.hex_str(ech.view_of()[0..5]) == "0000010001" && std.enc.hex_str(ech.view_of()[6..8]) == "0020"
+    let n = std.bytes.load_u16_be(ech, 40).to_u64()
+    assert ech.len() == 42 + n && (n == 144 || n == 176 || n == 208 || n == 240)
+}
+
+test "order and GREASE change from one connection to the next" {
+    let orders: Set<str> = Set.new()
+    let greases: Set<u16> = Set.new()
+    for n in 1u8..60u8 {
+        let t = take_apart(hello_of(n, ["h2", "http/1.1"], Options {}))?
+        let s = ""
+        for i in 1..t.ids.len() - 1 { s.push(hex4(t.ids[i])) }
+        orders.insert(s)
+        greases.insert(t.suites[0])
+        assert t.ids[0] != t.ids[t.ids.len() - 1]
+        let seen: Set<u16> = Set.new()
+        for id in t.ids { assert seen.insert(id) }
+    }
+    assert orders.len() == 59 && greases.len() > 8
+}
+
+test "without HTTP/2 there are no settings for it, and an address isn't named" {
+    let t = take_apart(hello_of(1, ["http/1.1"], Options {}))?
+    assert !t.ids.contains(0x44cd) && t.ids.contains(16)
+    let cl = test_client(Options {})
+    let wire = std.bytes.Bytes.new()
+    let _ = Conn.new(mut cl, "127.0.0.1", ["h2"], [1; 32], T_NOW, mut wire)
+    assert !(take_apart(wire)?).ids.contains(0)
+    // What belongs to one version isn't offered with the other alone.
+    let old = take_apart(hello_of(1, ["h2"], Options { versions: .Only12 }))?
+    for id in [43u16, 51, 45, 27, 0x44cd, 0xfe0d, 0xca34] { assert !old.ids.contains(id) }
+    assert std.enc.hex_str(body(old, 10).view_of()[4..]) == "001d00170018"
+    let new = take_apart(hello_of(1, ["h2"], Options { versions: .Only13 }))?
+    for id in [11u16, 23, 35, 0xff01] { assert !new.ids.contains(id) }
+}
+
+test "a host with a certificate we can't check is asked without ML-DSA next time" {
+    let cl = test_client(Options {})
+    cl.classic.push(own(T_HOST))
+    let wire = std.bytes.Bytes.new()
+    let _ = test_conn(mut cl, 1, mut wire)
+    let t = take_apart(wire)?
+    assert std.enc.hex_str(body(t, 13).view_of()[4..]) == "04030804040105030805050108060601" && std.enc.hex_str(body(t, 0xca34)) == "0000"
+    assert names_ml_dsa(unhex("300b0609608648016503040312")) && !names_ml_dsa(unhex("300b0609608648016503040314")) && !names_ml_dsa(unhex("06096086480165030403"))
+}
+
+// What servers may answer to the new extensions, and what they may not.
+test "answers to what Chrome offers are taken, others end the handshake" {
+    let none: [u8; 8] = [1; 8]
+    let good = answer_with(hello(0x0303, none, 0xc013, [0, 5, 0, 0, 0, 18, 0, 5, 0, 3, 0, 1, 9]), .Both)
+    assert good.state() is .Handshaking && good.wants_status
+    for exts in ["0005000100", "001200020000", "fe0d00080102030405060708", "44cd0000", "001b0000", "ca340000"] {
+        assert answer_with(hello(0x0303, none, 0xc02f, unhex(exts)), .Both).state() is .Failed
+    }
+    let ee: Vec<(Vec<u8>, bool)> = [
+        ([], true), ([0xfe, 0x0d, 0, 4, 0, 2, 7, 7], true), ([0xca, 0x34, 0, 3, 0, 1, 9], true)
+        ([0xfe, 0x0d, 0, 2, 0, 0], false), ([0xfe, 0x0d, 0, 1, 0], false), ([0x12, 0xe0, 0, 0], false), ([0, 5, 0, 0], false)
+        // Settings of HTTP/2 need HTTP/2 to have been offered, and chosen.
+        ([0x44, 0xcd, 0, 0], false),
+    ]
+    for (exts, fine) in ee {
+        let r = rig(true)
+        let m: Vec<u8> = [HS_ENCRYPTED_EXTENSIONS, 0, 0, (exts.len() + 2).to_u8(), 0, exts.len().to_u8()]
+        m.push_bytes(exts)
+        assert (try on_extensions(mut r.c, m)).is_ok() == fine
+    }
+    for (alpn, fine) in [("h2", true), ("http/1.1", false)] {
+        let r = rig(true)
+        r.c.offered = ["h2", "http/1.1"]
+        let m = std.bytes.Bytes.new()
+        m.push_byte(HS_ENCRYPTED_EXTENSIONS)
+        let all = open(mut m, 3)
+        let list = open(mut m, 2)
+        m.push_bytes([0x44, 0xcd, 0, 2, 1, 1, 0, 16])
+        let e = open(mut m, 2)
+        let names = open(mut m, 2)
+        m.push_byte(alpn.len().to_u8())
+        m.push_str(alpn)
+        shut(mut m, names, 2)
+        shut(mut m, e, 2)
+        shut(mut m, list, 2)
+        shut(mut m, all, 3)
+        assert (try on_extensions(mut r.c, m)).is_ok() == fine && (!fine || r.c.alps)
+    }
+}
+
+test "compressed certificates are bounded and must be what they say" {
+    // Bad algorithm, no size, a size beyond the limit, nothing in it, noise.
+    for body in ["0001000010000003010203", "0002000000000003010203", "0002ffffff000003010203", "0002000010000000", "0002000010000003ffffff", "00020000"] {
+        let r = rig(true)
+        let b = unhex(body)
+        let m: Vec<u8> = [HS_COMPRESSED_CERTIFICATE, 0, 0, b.len().to_u8()]
+        m.push_bytes(b)
+        assert (try on_compressed(mut r.c, mut r.cl, m)).is_err()
+    }
+}
+
+/// Brotli without compressing: stored meta-blocks (RFC 7932 9.2), as an encoder may write them.
+priv fn stored(data: [u8]) -> Vec<u8> {
+    // A window of 16 bits; then MLEN - 1 in 16 bits after ISLAST 0 and MNIBBLES 4, ISUNCOMPRESSED 1, and padding.
+    let head = (data.len - 1).to_u32() << 4 | 1 << 20
+    let out: Vec<u8> = [(head & 0xff).to_u8(), ((head >> 8) & 0xff).to_u8(), ((head >> 16) & 0xff).to_u8()]
+    out.push_bytes(data)
+    out.push(3)
+    out
+}
+
+test "a compressed certificate is the same certificate, and the transcript has what came" {
+    // The certificate of a recording, in TLS 1.3's form with a stapled status and a timestamp list.
+    let flight = unhex(REC_RSA12_1)
+    // It has the second record to itself.
+    let at = 5 + std.bytes.load_u16_be(flight, 3).to_u64() + 5
+    let n = std.bytes.load_u16_be(flight, at + 8).to_u64()
+    let der = flight.view_of()[at + 10..at + 10 + n]
+    let m = std.bytes.Bytes.new()
+    m.push_byte(HS_CERTIFICATE)
+    let body = open(mut m, 3)
+    m.push_byte(0)
+    let list = open(mut m, 3)
+    let one = open(mut m, 3)
+    m.push_bytes(der)
+    shut(mut m, one, 3)
+    m.push_bytes([0, 12, 0, 5, 0, 3, 1, 0, 0, 0, 18, 0, 1, 0])
+    shut(mut m, list, 3)
+    shut(mut m, body, 3)
+    let plain = rig(true)
+    on_certificate(mut plain.c, mut plain.cl, m, m)?
+    assert plain.c.step is .Verify13 && std.bytes.eq(plain.c.certificate(), der)
+    for lie in [0u64, 1] {
+        let z = std.bytes.Bytes.new()
+        z.push_byte(HS_COMPRESSED_CERTIFICATE)
+        let all = open(mut z, 3)
+        z.push_u16_be(2)
+        z.push_byte(0)
+        z.push_u16_be((m.len() - 4 + lie).to_u16())
+        let packed = open(mut z, 3)
+        z.push_bytes(stored(m.view_range(4, m.len())))
+        shut(mut z, packed, 3)
+        shut(mut z, all, 3)
+        let r = rig(true)
+        let ok = (try on_compressed(mut r.c, mut r.cl, z)).is_ok()
+        assert ok == (lie == 0)
+        if !ok { continue }
+        assert r.c.step is .Verify13 && std.bytes.eq(r.c.certificate(), der) && r.c.not_after == plain.c.not_after
+        let t = transcript_new(.Sha256)
+        absorb(mut t, z)
+        let (a, b): ([u8; 48], [u8; 48]) = ([0; 48], [0; 48])
+        let _ = digest(t, mut a)
+        let _ = digest(r.c.transcript, mut b)
+        assert a == b
+    }
+}
+
+test "a chain chosen by the roots we named, and leading to one we lack, is asked for again without them" {
+    for (named, trusted) in [(true, false), (false, false), (true, true)] {
+        let r = rig(true)
+        if !trusted { r.cl = Client.new(tls.TrustStore.new(), Options {}) }
+        let flight = unhex(REC_RSA12_1)
+        let at = 5 + std.bytes.load_u16_be(flight, 3).to_u64() + 5
+        let n = std.bytes.load_u16_be(flight, at + 8).to_u64()
+        let m = std.bytes.Bytes.new()
+        m.push_byte(HS_CERTIFICATE)
+        let all = open(mut m, 3)
+        m.push_byte(0)
+        let list = open(mut m, 3)
+        let one = open(mut m, 3)
+        m.push_bytes(flight.view_of()[at + 10..at + 10 + n])
+        shut(mut m, one, 3)
+        if named { m.push_bytes([0, 4, 0xca, 0x34, 0, 0]) } else { m.push_bytes([0, 0]) }
+        shut(mut m, list, 3)
+        shut(mut m, all, 3)
+        match move (try on_certificate(mut r.c, mut r.cl, m, m)) {
+            .Ok(_) => { assert trusted }
+            .Err(e) => { assert !trusted && e.again == named && r.cl.classic.contains(T_HOST) == named }
+        }
+    }
+}

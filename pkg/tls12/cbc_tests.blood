@@ -1,0 +1,143 @@
+namespace tls12
+
+priv fn block64(hex: str) -> [u8; 64] {
+    let v = unhex(hex)
+    let b: [u8; 64] = [0; 64]
+    for i in 0..v.len() { b[i] = v[i] }
+    b
+}
+
+test "AES gives the answers of FIPS 197 and SP 800-38A" {
+    let none: [u8; 20] = [0; 20]
+    // FIPS 197, C.1 and C.3.
+    for (key, want) in [
+        ("000102030405060708090a0b0c0d0e0f", "69c4e0d86a7b0430d8cdb78070b4c55a")
+        ("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f", "8ea2b7ca516745bfeafc49904b496089")
+    ] {
+        let k = cbc_new(unhex(key), none)
+        let out = encrypt4(k, block64("00112233445566778899aabbccddeeff"))
+        assert std.enc.hex_str(out[0..16]) == want
+        assert std.enc.hex_str((decrypt4(k, out))[0..16]) == "00112233445566778899aabbccddeeff"
+    }
+    // SP 800-38A F.1.1: four different blocks at once.
+    let k = cbc_new(unhex("2b7e151628aed2a6abf7158809cf4f3c"), none)
+    let plain = block64("6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e5130c81c46a35ce411e5fbc1191a0a52eff69f2445df4f9b17ad2b417be66c3710")
+    let sealed = encrypt4(k, plain)
+    assert std.enc.hex_str(sealed) == "3ad77bb40d7a3660a89ecaf32466ef97f5d3d58503b9699de785895a96fdbaaf43b1cd7f598ece23881b00e3ed0306887b0c785e27e8ad3f8223207104725dd4"
+    assert decrypt4(k, sealed) == plain
+}
+
+test "the S-box undoes itself for every byte, and has FIPS 197's corners" {
+    for from in [0u64, 64, 128, 192] {
+        let b: [u8; 64] = [0; 64]
+        for i in 0u64..64u64 { b[i] = (from + i).to_u8() }
+        let s = from_planes(sub_bytes(to_planes(b)))
+        assert from_planes(unsub_bytes(to_planes(s))) == b
+        if from == 0 { assert s[0] == 0x63 && s[1] == 0x7c && s[0x33] == 0xc3 }
+        if from == 192 { assert s[63] == 0x16 }
+    }
+}
+
+test "the hidden MAC is HMAC-SHA1 for every length" {
+    let key: [u8; 20] = [9; 20]
+    let data: Vec<u8> = []
+    for i in 0u64..400u64 { data.push((i * 7).to_u8()) }
+    let head: [u8; 13] = [3; 13]
+    for n in 0u64..=400u64 {
+        let all = std.bytes.Bytes.new()
+        all.push_bytes(head)
+        all.push_bytes(data.view_of()[0..n])
+        // The same, however much lies behind it.
+        assert hidden_mac(key, head, data, n) == std.crypto.hmac_sha1(key, all.view_of())
+        assert hidden_mac(key, head, data.view_of()[0..n], n) == std.crypto.hmac_sha1(key, all.view_of())
+    }
+}
+
+test "records of every length open, with any padding, and no changed one does" {
+    for size in [16u64, 32] {
+        let key: Vec<u8> = Vec.filled(size, 5u8)
+        let k = cbc_new(key, [7u8; 20])
+        for n in 0u64..70u64 {
+            let text: Vec<u8> = Vec.filled(n, 0x61u8)
+            let rec = std.bytes.Bytes.new()
+            cbc_seal(k, n, REC_DATA, text, mut rec)
+            assert rec.len() % 16 == 0 && rec.len() >= 16 + n + 21 && rec.len() < 16 + n + 21 + 16
+            let out = std.bytes.Bytes.new()
+            assert cbc_open(k, n, REC_DATA, rec.view_of(), mut out) && std.bytes.eq(out.view_of(), text)
+            // Another number, another type, one bit anywhere, a block less.
+            assert !cbc_open(k, n + 1, REC_DATA, rec.view_of(), mut out) && !cbc_open(k, n, REC_ALERT, rec.view_of(), mut out)
+            for at in 0..rec.len() {
+                let bad = rec.clone()
+                bad.set(at, bad.byte(at) ^ (1u8 << (at % 8).to_u8()))
+                assert !cbc_open(k, n, REC_DATA, bad.view_of(), mut out)
+            }
+            assert !cbc_open(k, n, REC_DATA, rec.view_range(0, rec.len() - 16), mut out) && !cbc_open(k, n, REC_DATA, rec.view_range(0, rec.len() - 1), mut out)
+            assert out.len() == n
+        }
+    }
+}
+
+/// A record as another implementation may pad it: `pad` bytes, whole blocks more than needed, or one of them wrong.
+priv fn padded(k: Cbc, plain: [u8], pad: u8, wrong: Option<u64>) -> std.bytes.Bytes {
+    let input = std.bytes.Bytes.new()
+    input.push_bytes(aad12(0, REC_DATA, plain.len))
+    input.push_bytes(plain)
+    input.push_bytes(std.crypto.hmac_sha1(k.mac, input.view_of()))
+    for i in 0..pad.to_u64() + 1 { input.push_byte(if wrong == .Some(i) { pad ^ 1 } else { pad }) }
+    let out = std.bytes.Bytes.new()
+    let b: [u8; 64] = [0x42; 64]
+    out.push_bytes(b[0..16])
+    let at: u64 = 13
+    while at < input.len() {
+        for i in 0u64..16u64 { b[i] ^= input.byte(at + i) }
+        b = encrypt4(k, b)
+        out.push_bytes(b[0..16])
+        at += 16
+    }
+    out
+}
+
+test "up to 255 bytes of padding are fine, and each is checked" {
+    let k = cbc_new([1u8; 16], [2u8; 20])
+    // 11 + 20 + 1 = 32, so padding of any multiple of 16 fits.
+    let text = "hello there"
+    for blocks in 0u64..16u64 {
+        let pad = (16 * blocks).to_u8()
+        let out = std.bytes.Bytes.new()
+        assert cbc_open(k, 0, REC_DATA, padded(k, text, pad, .None).view_of(), mut out) && std.bytes.eq(out.view_of(), text)
+        for wrong in 0..pad.to_u64() { assert !cbc_open(k, 0, REC_DATA, padded(k, text, pad, .Some(wrong)).view_of(), mut out) }
+    }
+    // 12 + 20 = 32, and a last byte that asks for more than there is.
+    let out = std.bytes.Bytes.new()
+    let short = padded(k, "", 11, .None)
+    assert cbc_open(k, 0, REC_DATA, short.view_of(), mut out)
+    for pad in [27u8, 43, 251] {
+        let whole = padded(k, "", pad, .None)
+        assert cbc_open(k, 0, REC_DATA, whole.view_of(), mut out)
+        assert !cbc_open(k, 0, REC_DATA, whole.view_range(whole.len() - 48, whole.len()), mut out)
+    }
+    assert out.is_empty()
+}
+
+test "a connection under CBC sends and takes data, and stops at a changed record" {
+    let r = rig(false)
+    half_set_cbc(mut r.c.read, [3u8; 32], [4u8; 20])
+    half_set_cbc(mut r.server, [3u8; 32], [4u8; 20])
+    half_set_cbc(mut r.c.write, [5u8; 32], [6u8; 20])
+    let reader = half_off()
+    half_set_cbc(mut reader, [5u8; 32], [6u8; 20])
+    let big: Vec<u8> = Vec.filled(20000u64, 0x62u8)
+    assert r.c.send(big, mut r.wire)
+    for want in [16384u64, 3616u64] {
+        let (kind, body) = sent(mut r, mut reader)
+        assert kind == REC_DATA && body.len() == want
+    }
+    assert serve(mut r, REC_DATA, big.view_of()[0..16384]) is .Open && r.plain.len() == 16384
+    assert serve(mut r, REC_DATA, "") is .Open
+    let rec = std.bytes.Bytes.new()
+    half_seal(mut r.server, REC_DATA, "x", mut rec)
+    rec.set(20, rec.byte(20) ^ 1)
+    assert r.c.receive(mut r.cl, rec.view_of(), mut r.plain, mut r.wire) is .Failed
+    // Padding and MAC fail alike.
+    assert r.c.error().message.contains("integrity") && r.plain.len() == 16384
+}

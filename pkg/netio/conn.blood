@@ -565,6 +565,12 @@ priv fn Io.conn_tls_failed(mut io: Io, ci: u32, e: TlsError)
     // If it fails, this chain is already recorded, so the retry can fetch an intermediate.
     if std.os.target() is .Windows && io.config.windows_roots && io.check_root(ci, e.untrusted_chain) { return }
     if !e.issuer_url.is_empty() && io.issuer_wanted(ci, e.issuer_url) { return }
+    let g = io.conns[ci.to_u64()].group
+    if e.again && g != NONE {
+        io.conn_shut(ci, false)
+        io.touch(g)
+        return
+    }
     io.conn_fail(ci, e.kind, e.message)
 }
 

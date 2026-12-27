@@ -24,7 +24,7 @@ from oddities import Socket  # noqa: E402
 KEYS = {
     'rsa2048': ['rsa:2048'], 'rsa4096': ['rsa:4096'], 'rsa1024': ['rsa:1024'], 'rsa3072': ['rsa:3072'],
     'p256': ['ec', '-pkeyopt', 'ec_paramgen_curve:P-256'], 'p384': ['ec', '-pkeyopt', 'ec_paramgen_curve:P-384'], 'p521': ['ec', '-pkeyopt', 'ec_paramgen_curve:P-521'],
-    'ed25519': ['ed25519'], 'pss': ['rsa-pss', '-pkeyopt', 'rsa_keygen_bits:2048'],
+    'ed25519': ['ed25519'], 'pss': ['rsa-pss', '-pkeyopt', 'rsa_keygen_bits:2048'], 'mldsa44': ['mldsa44'], 'mldsa65': ['mldsa65'],
 }
 L0 = ':@SECLEVEL=0'
 V12 = ['-tls1_2']
@@ -44,10 +44,12 @@ CASES = {
     'asks for a certificate': ('p256', ['-verify', '1', '-verify_quiet']), 'asks for a certificate, 1.2': ('p256', [*V12, '-verify', '1', '-verify_quiet']), 'demands a certificate': ('p256', ['-Verify', '1', '-verify_quiet']),
     'small records': ('p256', ['-max_send_frag', '512']), 'small records, 1.2': ('p256', [*V12, '-max_send_frag', '512']), 'record padding': ('p256', ['-tls1_3', '-record_padding', '4096']), 'no extended master secret': ('p256', [*V12, '-no_ems']), 'encrypt then mac': ('rsa2048', c12('ECDHE-RSA-AES128-SHA256')), 'server prefers': ('p256', ['-serverpref']),
     'sha1 signatures, 1.2': ('rsa2048', [*V12, '-sigalgs', 'RSA+SHA1', '-cipher', 'ALL'+L0]), 'sha512 signatures': ('rsa2048', ['-sigalgs', 'rsa_pss_rsae_sha512:RSA+SHA512']), 'pkcs1 signatures, 1.2': ('rsa2048', [*V12, '-sigalgs', 'RSA+SHA256']),
+    # The server has both, and sends ML-DSA to whoever says it can read that.
+    **{f'{q} beside {k}': (q, ['-dcert', f'{k}.pem', '-dkey', f'{k}.key']) for q in ('mldsa44', 'mldsa65') for k in ('p256', 'rsa2048')},
     'chain of ten': ('p256', ['-cert_chain', 'chain.pem']), 'long page': ('p256', ['-WWW']), 'long page, 1.2': ('p256', [*V12, '-WWW']), 'compressed certificate off': ('p256', ['-no_tx_cert_comp']), 'middlebox off': ('p256', ['-no_middlebox']),
 }
-# What we leave out on purpose (README.md): no CBC, no RSA keys under 2048 bits.
-KEPT = {'key rsa1024, 1.2', '1.2 ECDHE-RSA-AES128-SHA', '1.2 ECDHE-RSA-AES256-SHA', '1.2 AES128-SHA', '1.2 AES256-SHA'}
+# What we leave out (README.md): RSA keys under 2048 bits, ML-DSA keys.
+KEPT = {'key rsa1024, 1.2', 'key mldsa44', 'key mldsa65'}
 
 
 def free():

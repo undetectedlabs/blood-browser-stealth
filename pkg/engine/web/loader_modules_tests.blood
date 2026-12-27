@@ -26,6 +26,23 @@ test "page hands the full module graph to JS and resumes a dynamic request" {
     assert asked.len() == 6 && asked[4].url == "https://example.test/far.js" && asked[5].url == "https://example.test/near.js"
 }
 
+test "an import map also stands for addresses, whichever way an import writes them" {
+    let rt = js.Runtime.new()?
+    defer rt.close()
+    rt.module_loader = .Some(page_module_loader())
+    rt.host.o.scripts = true
+    let map = r#"<script type=importmap>{"imports":{"https://cdn.test/js/old.js":"https://cdn.test/js/new.js","./near.js":"/far.js","/dir/":"/moved/","gone.js":"./x.js"}}</script>"#
+    rt.host.set_content("$map<script type=module src=https://cdn.test/js/app.js></script>", "https://example.test/index.html")
+    script_response(mut rt.host, 0, 200, "text/javascript",
+        "import './old.js'; import 'https://example.test/near.js'; import 'https://example.test/dir/a.js'; import './near.js'", .None)
+    let asked: Vec<str> = []
+    for s in rt.host.view.scripts.items { asked.push(s.url.clone()) }
+    assert asked.contains("https://cdn.test/js/new.js") && !asked.contains("https://cdn.test/js/old.js")
+    assert asked.contains("https://example.test/far.js") && asked.contains("https://example.test/moved/a.js")
+    // The same words from another folder are another address.
+    assert asked.contains("https://cdn.test/js/near.js") && asked.len() == 5
+}
+
 test "a module that didn't come is the element's affair, one with wrong code or a throw is an uncaught error" {
     let rt = js.Runtime.new()?
     defer rt.close()

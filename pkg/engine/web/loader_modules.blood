@@ -9,8 +9,10 @@ priv fn import_map(mut h: Host, text: str) {
     if imports is .Object { keys, values } {
         for i in 0..keys.len() {
             if i >= 4096 { break }
-            let name = keys.get(i)
-            if name.is_empty() || h.view.scripts.imports.contains(name) { continue }
+            if keys.get(i).is_empty() { continue }
+            // A key that is an address stands for that address, however an import writes it.
+            let name = if url_like(keys.get(i)) { h.resolve(keys.get(i)) ?? base.own(keys.get(i)) } else { base.own(keys.get(i)) }
+            if h.view.scripts.imports.contains(name) { continue }
             let raw = values.get(i).as_str() ?? ""
             let address = ""
             if url_like(raw) && h.resolve(raw) is .Some(u) {
@@ -25,24 +27,29 @@ priv fn url_like(s: str) -> bool {
     s.starts_with("/") || s.starts_with("./") || s.starts_with("../") || (try std.url.parse(s)).is_ok()
 }
 
-priv fn mapped_url(entries: Map<str, str>, name: str, from: str) -> Option<str> {
+/// The address an import names by itself, without the import map.
+priv fn address_of(name: str, from: str) -> Option<str> {
+    if !url_like(name) { return .None }
+    let .Ok(u) = try std.url.resolve(from, name) else { return .None }
+    .Some(u.text.clone())
+}
+
+priv fn mapped_url(entries: Map<str, str>, asked: str, from: str) -> Option<str> {
+    let address = address_of(asked, from)
+    let name = address.clone() ?? base.own(asked)
     let prefix = ""
-    if entries.contains(name) { prefix = base.own(name) }
-    else {
+    if entries.contains(name) { prefix = name.clone() }
+    else if address.is_none() || name.starts_with("http:") || name.starts_with("https:") || name.starts_with("file:") {
         for k in entries.keys_view() {
             if k.ends_with("/") && k.len() > prefix.len() && name.starts_with(k) { prefix = k.clone() }
         }
     }
-    if !prefix.is_empty() {
-        let .Some(url) = entries.get_view(prefix) else { return .None }
-        if url.is_empty() { return .None }
-        if name == prefix { return .Some(base.own(url)) }
-        let .Ok(u) = try std.url.resolve(url, name[prefix.len()..]) else { return .None }
-        if !u.text.starts_with(url) { return .None }
-        return .Some(u.text.clone())
-    }
-    if !url_like(name) { return .None }
-    let .Ok(u) = try std.url.resolve(from, name) else { return .None }
+    if prefix.is_empty() { return address }
+    let .Some(url) = entries.get_view(prefix) else { return .None }
+    if url.is_empty() { return .None }
+    if name == prefix { return .Some(base.own(url)) }
+    let .Ok(u) = try std.url.resolve(url, name[prefix.len()..]) else { return .None }
+    if !u.text.starts_with(url) { return .None }
     .Some(u.text.clone())
 }
 

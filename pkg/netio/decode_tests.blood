@@ -68,3 +68,81 @@ test "a zlib checksum failure is not a request for raw DEFLATE" {
     bad[last] ^= 1
     assert (try run_decoding("deflate", bad, 1024, 3)) is .Err(.Corrupt)
 }
+
+// Made by Node's encoders with a flush after each message.
+priv const FLUSHED_GZIP: [str; 4] = ["1f8b08000000000000034a492c49b452c8cf4be5e202000000ffff", "4a01334bcaf391311717000000ffff", "820a6714a5a62a1c5ec9c505000000ffff", "0300626853da32000000"]
+priv const FLUSHED_BR: [str; 4] = ["0b0580646174613a206f6e650a0a", "b000805f5ae18dee4e122249361180b58101", "7800805f522175b80611a54c7007150f03", "03"]
+priv const FLUSHED_ZSTD: [str; 4] = ["28b52ffd0058580000646174613a206f6e650a0a", "6c00002874776f0a0a02003b3e1e0a10", "800000646174613a20746872656520c3a90a0a", "010000"]
+priv fn unhex(s: str) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let i: u64 = 0
+    while i + 1 < s.len() { out.push(digit(s.byte(i)) * 16 + digit(s.byte(i + 1))); i += 2 }
+    out
+}
+priv fn digit(c: u8) -> u8 { if c <= '9' { c - '0' } else { c - 'a' + 10 } }
+test "live gzip, Brotli and Zstandard bodies show each message when the server flushes it" {
+    let texts: [str; 3] = ["data: one\n\n", "data: two two two two\n\n", "data: three é\n\n"]
+    for coding in ["gzip", "br", "zstd"] {
+        let chunks = if coding == "gzip" { FLUSHED_GZIP } else if coding == "br" { FLUSHED_BR } else { FLUSHED_ZSTD }
+        let .Some(d) = Decoding.from_header(coding, 1000) else { assert false; return }
+        d.live = true
+        for i in 0u64..3u64 {
+            let out: Vec<u8> = []
+            d.feed(unhex(chunks[i]), mut out)?
+            assert (out.to_str() ?? "?") == texts[i]
+        }
+        let rest: Vec<u8> = []
+        d.feed(unhex(chunks[3]), mut rest)?
+        d.finish(mut rest)?
+        assert rest.is_empty()
+        // Cut anywhere, what comes out is always the beginning of the text, and all of it in the end.
+        let whole: Vec<u8> = []
+        for c in chunks { whole.push_bytes(unhex(c)) }
+        let text = "${texts[0]}${texts[1]}${texts[2]}"
+        let all = std.bytes.of_str(text)
+        for step in 1..whole.len() + 1 {
+            let .Some(e) = Decoding.from_header(coding, 1000) else { assert false; return }
+            e.live = true
+            let out: Vec<u8> = []
+            let at: u64 = 0
+            while at < whole.len() {
+                let to = std.num.min(at + step, whole.len())
+                e.feed(whole[at..to], mut out)?
+                assert out.len() <= all.len() && out == all[0..out.len()].to_vec()
+                at = to
+            }
+            e.finish(mut out)?
+            assert (out.to_str() ?? "?") == text
+        }
+        if coding == "gzip" { continue }
+        // Nobody reads along: nothing before the end.
+        let .Some(q) = Decoding.from_header(coding, 1000) else { assert false; return }
+        let out: Vec<u8> = []
+        q.feed(whole, mut out)?
+        assert out.is_empty()
+        q.finish(mut out)?
+        assert (out.to_str() ?? "?") == text
+    }
+}
+
+test "a long live gzip body is whole, whatever has been shown early" {
+    let text = std.bytes.Bytes.new()
+    for i in 0..60_000 { text.push_str("$i,") }
+    let plain = std.bytes.Bytes.new()
+    // Three members' worth of flushes between more text than the decoder keeps back.
+    let gz: Vec<u8> = []
+    for k in 0..3 {
+        gz.push_bytes(unhex(FLUSHED_GZIP[0])); gz.push_bytes(unhex(FLUSHED_GZIP[1])); gz.push_bytes(unhex(FLUSHED_GZIP[2])); gz.push_bytes(unhex(FLUSHED_GZIP[3]))
+        plain.push_str("data: one\n\ndata: two two two two\n\ndata: three é\n\n")
+        if k < 2 { gz.push_bytes(std.compress.gzip.compress(text)); plain.push_bytes(text) }
+    }
+    for step in [1u64, 7, 1000, 70_000] {
+        let .Some(d) = Decoding.from_header("gzip", 10_000_000) else { assert false; return }
+        d.live = true
+        let out: Vec<u8> = []
+        let at: u64 = 0
+        while at < gz.len() { let to = std.num.min(at + step, gz.len()); d.feed(gz[at..to], mut out)?; at = to }
+        d.finish(mut out)?
+        assert std.bytes.eq(out, plain)
+    }
+}

@@ -236,6 +236,7 @@ priv fn call_html_block_0(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> 
                 let this = web.bind.this_node(mut rt, a, web.CLS_DOCUMENT, web.CLS_DOCUMENT_END)?
                 rt.ret = web.Document_get_selection(mut rt, this)
             }
+            96 => html_96(mut rt, a)?
             // Document.activeElement
             99 => {
                 let this = web.bind.this_node(mut rt, a, web.CLS_DOCUMENT, web.CLS_DOCUMENT_END)?
@@ -3629,6 +3630,27 @@ priv fn call_html_block_8(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> 
                 let _ = web.bind.this_ref(mut rt, a, web.CLS_VIDEO_PLAYBACK_QUALITY, web.CLS_VIDEO_PLAYBACK_QUALITY)?
                 rt.ret = web.bind.uint(web.VideoPlaybackQuality_corrupted_video_frames())
             }
+            // ViewTransition.updateCallbackDone
+            2095 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_VIEW_TRANSITION, web.CLS_VIEW_TRANSITION)?
+                rt.ret = web.ViewTransition_update_callback_done(rt, this)
+            }
+            // ViewTransition.ready
+            2097 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_VIEW_TRANSITION, web.CLS_VIEW_TRANSITION)?
+                rt.ret = web.ViewTransition_ready(rt, this)
+            }
+            // ViewTransition.finished
+            2099 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_VIEW_TRANSITION, web.CLS_VIEW_TRANSITION)?
+                rt.ret = web.ViewTransition_finished(rt, this)
+            }
+            // ViewTransition.skipTransition
+            2101 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_VIEW_TRANSITION, web.CLS_VIEW_TRANSITION)?
+                web.ViewTransition_skip_transition()
+                rt.ret = js.UNDEFINED
+            }
             2105 => html_2105(mut rt, a)?
             2106 => html_2106(mut rt, a)?
             2111 => html_2111(mut rt, a)?
@@ -4265,6 +4287,16 @@ priv fn html_79(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 priv fn html_85_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let this = web.bind.this_node(mut rt, a, web.CLS_DOCUMENT, web.CLS_DOCUMENT_END)?
     rt.ret = web.Document_exit_fullscreen(mut rt, this)?
+}
+
+/// Document.startViewTransition
+@inline(never)
+priv fn html_96(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let this = web.bind.this_node(mut rt, a, web.CLS_DOCUMENT, web.CLS_DOCUMENT_END)?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: js.Value = v0
+    let r = web.Document_start_view_transition(mut rt, this, x0)?
+    rt.ret = web.wrap_view_transition(mut rt, r)
 }
 
 /// ShadowRoot.setHTMLUnsafe

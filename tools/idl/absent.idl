@@ -1,0 +1,103 @@
+// Hardware that isn't here. Each interface answers as Chrome does on a machine without the device, or whose user
+// closes the chooser: no adapter, an empty list, a refused request.
+partial interface Navigator {
+  [SecureContext, SameObject] readonly attribute GPU gpu;
+  [SecureContext, SameObject] readonly attribute USB usb;
+  [SecureContext, SameObject] readonly attribute Serial serial;
+  [SecureContext, SameObject] readonly attribute HID hid;
+  [SecureContext, SameObject] readonly attribute Keyboard keyboard;
+  [SecureContext, SameObject] readonly attribute DevicePosture devicePosture;
+};
+[Exposed=Window, SecureContext]
+interface GPU {
+  DOMString getPreferredCanvasFormat();
+  Promise<any> requestAdapter(optional any options);
+};
+[Exposed=Window, SecureContext]
+interface USB : EventTarget {
+  attribute EventHandler onconnect;
+  attribute EventHandler ondisconnect;
+  Promise<sequence<any>> getDevices();
+  Promise<any> requestDevice(any options);
+};
+[Exposed=Window, SecureContext]
+interface Serial : EventTarget {
+  attribute EventHandler onconnect;
+  attribute EventHandler ondisconnect;
+  Promise<sequence<any>> getPorts();
+  Promise<any> requestPort(optional any options);
+};
+[Exposed=Window, SecureContext]
+interface HID : EventTarget {
+  attribute EventHandler onconnect;
+  attribute EventHandler ondisconnect;
+  Promise<sequence<any>> getDevices();
+  Promise<any> requestDevice(any options);
+};
+[Exposed=Window, SecureContext]
+interface Keyboard {
+  Promise<KeyboardLayoutMap> getLayoutMap();
+  Promise<undefined> lock(optional any keyCodes);
+  undefined unlock();
+};
+[Exposed=Window, SecureContext]
+interface KeyboardLayoutMap {
+  readonly maplike<DOMString, DOMString>;
+};
+[Exposed=Window, SecureContext]
+interface DevicePosture : EventTarget {
+  readonly attribute DOMString type;
+  attribute EventHandler onchange;
+};
+
+// Payments: no payment app is installed, so none can pay.
+[Exposed=Window, SecureContext]
+interface PaymentRequest : EventTarget {
+  constructor(sequence<any> methodData, optional any details, optional any options);
+  readonly attribute DOMString id;
+  readonly attribute any shippingAddress;
+  readonly attribute DOMString? shippingOption;
+  readonly attribute DOMString? shippingType;
+  attribute EventHandler onpaymentmethodchange;
+  attribute EventHandler onshippingaddresschange;
+  attribute EventHandler onshippingoptionchange;
+  Promise<undefined> abort();
+  Promise<boolean> canMakePayment();
+  Promise<boolean> hasEnrolledInstrument();
+  Promise<any> show(optional any detailsPromise);
+};
+[Exposed=Window, SecureContext]
+interface PaymentRequestUpdateEvent : Event {
+  constructor(DOMString type, optional EventInit eventInitDict = {});
+  undefined updateWith(any detailsPromise);
+};
+dictionary PaymentMethodChangeEventInit : EventInit { DOMString methodName = ""; any methodDetails = null; };
+[Exposed=Window, SecureContext]
+interface PaymentMethodChangeEvent : PaymentRequestUpdateEvent {
+  constructor(DOMString type, optional PaymentMethodChangeEventInit eventInitDict = {});
+  readonly attribute DOMString methodName;
+  readonly attribute any methodDetails;
+};
+// One window is all there is: no second one floats above it.
+partial interface Window {
+  [SecureContext, SameObject] readonly attribute DocumentPictureInPicture documentPictureInPicture;
+};
+[Exposed=Window, SecureContext]
+interface DocumentPictureInPicture : EventTarget {
+  attribute EventHandler onenter;
+  readonly attribute any window;
+  Promise<any> requestWindow(optional any options);
+};
+// The load of this machine isn't told: an observer waits for a change that doesn't come.
+[Exposed=Window, SecureContext]
+interface PressureObserver {
+  constructor(any callback);
+  static readonly attribute FrozenArray<DOMString> knownSources;
+  undefined disconnect();
+  Promise<undefined> observe(DOMString source, optional any options);
+  sequence<any> takeRecords();
+  undefined unobserve(DOMString source);
+};
+[Exposed=Window, SecureContext, InterfaceObjectOnly] interface OTPCredential {};
+[Exposed=Window, SecureContext, InterfaceObjectOnly] interface BrowserCaptureMediaStreamTrack : MediaStreamTrack {};
+[Exposed=Window, SecureContext, InterfaceObjectOnly] interface HTMLFencedFrameElement : HTMLElement {};

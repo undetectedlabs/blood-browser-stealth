@@ -2134,9 +2134,7 @@ partial interface mixin GlobalEventHandlers {
 // ---- css-view-transitions.idl ----
 
 partial interface Document {
-  ViewTransition startViewTransition(
-    optional ViewTransitionUpdateCallback? callbackOptions = null
-  );
+  ViewTransition startViewTransition(optional any callbackOptions);
   readonly attribute ViewTransition? activeViewTransition;
 };
 
@@ -2144,9 +2142,9 @@ callback ViewTransitionUpdateCallback = Promise<any> ();
 
 [Exposed=Window]
 interface ViewTransition {
-  readonly attribute Promise<undefined> updateCallbackDone;
-  readonly attribute Promise<undefined> ready;
-  readonly attribute Promise<undefined> finished;
+  readonly attribute any updateCallbackDone;
+  readonly attribute any ready;
+  readonly attribute any finished;
   undefined skipTransition();
   readonly attribute Element transitionRoot;
   undefined waitUntil(Promise<any> promise);

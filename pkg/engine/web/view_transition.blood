@@ -1,0 +1,44 @@
+/// View transitions without the animation: the update runs and the transition counts as skipped, which is what a page
+/// gets from any browser when nothing can be animated.
+namespace web
+
+pub struct ViewTransition { pub update: js.Value = js.UNDEFINED, pub done: js.Value = js.UNDEFINED, pub ready: js.Value = js.UNDEFINED, pub finished: js.Value = js.UNDEFINED }
+pub fn ViewTransition.trace(t: ViewTransition, mut m: Trace) { m.value(t.update); m.value(t.done); m.value(t.ready); m.value(t.finished) }
+
+pub fn Document_start_view_transition(mut rt: js.Runtime, this: base.NodeId, options: js.Value) -> Handle fails { js.Throw } {
+    let update = options
+    if options.is_object() && !rt.is_callable(options) { update = rt.get_str(options, "update")? }
+    if !update.is_nullish() && !rt.is_callable(update) { fail rt.type_error("Failed to execute 'startViewTransition' on 'Document': parameter 1 is not of type 'Function'.") }
+    let done = rt.new_promise()
+    let ready = rt.new_promise()
+    let finished = rt.new_promise()
+    // Nobody has to listen to these.
+    for p in [done, ready, finished] { let _ = rt.then(p, js.UNDEFINED, rt.new_native_with(nav_module(mut rt), 38, "", 1, [])) }
+    let h = add_view_transition(mut rt, ViewTransition { update, done, ready, finished })
+    let v = wrap_view_transition(mut rt, h)
+    win_job(mut rt, 36, [v], 0)
+    h
+}
+/// 36: run the update. 37 and 39: it ended, well or badly.
+priv fn transition_turn(mut rt: js.Runtime, id: u32, v: js.Value, result: js.Value) {
+    let t = rt.host.slots.view_transition.at[unwrap(rt, v).ix].clone()
+    if id == 36 {
+        let p = rt.new_promise()
+        if t.update.is_nullish() { rt.resolve(p, js.UNDEFINED) } else {
+            match try rt.call(t.update, js.UNDEFINED, []) { .Ok(x) => rt.resolve(p, x), .Err(e) => rt.reject(p, e.v) }
+        }
+        let well = rt.new_native_with(nav_module(mut rt), 37, "", 1, [v])
+        let badly = rt.new_native_with(nav_module(mut rt), 39, "", 1, [v])
+        let _ = rt.then(p, well, badly)
+        return
+    }
+    if id == 39 { rt.reject(t.done, result); rt.reject(t.ready, result); rt.reject(t.finished, result); return }
+    rt.resolve(t.done, js.UNDEFINED)
+    let e = dom_error(mut rt, "AbortError", "Transition was skipped")
+    rt.reject(t.ready, e.v)
+    rt.resolve(t.finished, js.UNDEFINED)
+}
+pub fn ViewTransition_update_callback_done(rt: js.Runtime, this: Handle) -> js.Value { rt.host.slots.view_transition.at[this.ix].done }
+pub fn ViewTransition_ready(rt: js.Runtime, this: Handle) -> js.Value { rt.host.slots.view_transition.at[this.ix].ready }
+pub fn ViewTransition_finished(rt: js.Runtime, this: Handle) -> js.Value { rt.host.slots.view_transition.at[this.ix].finished }
+pub fn ViewTransition_skip_transition() {}

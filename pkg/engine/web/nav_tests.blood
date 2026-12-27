@@ -40,14 +40,14 @@ test "devices: none, and each request for one fails as it does without them" {
     assert nav_gives(mut rt, "navigator.getBattery().then(b=>put([b.level,b.charging,b.dischargingTime]))", "1,true,Infinity")?
     assert nav_gives(mut rt, "navigator.credentials.get({password:true}).then(put); navigator.credentials.get().catch(bad); navigator.share({title:'a'}).catch(e=>put(e.name))", "null|NotSupportedError: No credential type was specified in the request.|NotAllowedError")?
     assert nav_gives(mut rt, "navigator.wakeLock.request().then(s=>{ s.onrelease=()=>put('off'); put(s.type+s.released); return s.release().then(()=>put(s.released)) })", "screenfalse|off|true")?
-    assert nav_gives(mut rt, "put(navigator.getBattery()===navigator.getBattery()); put(navigator.vibrate(1)); put(navigator.plugins.length+navigator.plugins.toString()); put('PublicKeyCredential' in window)", "true|false|0[object PluginArray]|false")?
+    assert nav_gives(mut rt, "put(navigator.getBattery()===navigator.getBattery()); put(navigator.vibrate(1)); put(navigator.plugins.length+navigator.plugins.toString()); put('PublicKeyCredential' in window)", "true|false|5[object PluginArray]|false")?
 }
-test "media session keeps what it's told, and nothing can be decoded" {
+test "media session keeps what it's told, and the capabilities agree with canPlayType" {
     let rt = nav_lab()?
     defer rt.close()
     assert nav_gives(mut rt, "var m=new MediaMetadata({title:'t',artwork:[{src:'/x.png'}]}); navigator.mediaSession.metadata=m; put(navigator.mediaSession.metadata===m); put(m.artwork[0].src+Object.isFrozen(m.artwork[0])); navigator.mediaSession.setActionHandler('play',()=>1); try{navigator.mediaSession.setActionHandler('zz',null)}catch(e){bad(e)}", "true|https://a.test/x.pngtrue|TypeError: Failed to execute 'setActionHandler' on 'MediaSession': The provided value 'zz' is not a valid enum value of type MediaSessionAction.")?
     rt.collect()
-    assert nav_gives(mut rt, "put(navigator.mediaSession.metadata.title); navigator.mediaCapabilities.decodingInfo({type:'file',audio:{contentType:'audio/mpeg'}}).then(i=>put(i.supported)); navigator.requestMediaKeySystemAccess('a',[{}]).catch(bad)", "t|false|NotSupportedError: Unsupported keySystem or supportedConfigurations.")?
+    assert nav_gives(mut rt, "put(navigator.mediaSession.metadata.title); navigator.mediaCapabilities.decodingInfo({type:'file',audio:{contentType:'audio/mpeg'}}).then(i=>put(i.supported)); navigator.requestMediaKeySystemAccess('a',[{}]).catch(bad)", "t|true|NotSupportedError: Unsupported keySystem or supportedConfigurations.")?
 }
 test "errors name the function that was called, only when it made them" {
     let rt = nav_lab()?
@@ -106,4 +106,60 @@ test "entries for long tasks, first input and the largest text" {
     p.click_at(60.0, 30.0)?
     p.wait(.Delay(50), 1000)?
     assert p.evaluate("[seen['first-input'].length, seen['first-input'][0].entryType, seen['first-input'][0].processingStart>0].join()")? == "\"1,first-input,true\""
+}
+
+// Expected lists: the HTML standard, "PDF viewing support", and what tests/apis/cases/navigator.chrome.txt recorded.
+test "plugins: the PDF viewer's fixed lists, with stable objects" {
+    let rt = nav_lab()?
+    defer rt.close()
+    assert nav_gives(mut rt, "put([...navigator.plugins].map(p=>p.name).join()); put([...navigator.mimeTypes].map(m=>m.type+m.suffixes).join()); put(navigator.pdfViewerEnabled)", "PDF Viewer,Chrome PDF Viewer,Chromium PDF Viewer,Microsoft Edge PDF Viewer,WebKit built-in PDF|application/pdfpdf,text/pdfpdf|true")?
+    rt.collect()
+    assert nav_gives(mut rt, "var P=navigator.plugins,M=navigator.mimeTypes; put(P[0]===P.item(0)&&P['PDF Viewer']===P[0]&&M['text/pdf']===M[1]); put(M[1].enabledPlugin===P[0]); put(P[4].filename+P[4].length+P[4][0].type); put(P[5]===undefined&&P.item(5)===null&&P.namedItem('zz')===null)", "true|true|internal-pdf-viewer2application/pdf|true")?
+}
+
+test "one identity: agent, brands, vendor and window agree, and nothing of another engine" {
+    let rt = nav_lab()?
+    defer rt.close()
+    assert nav_gives(mut rt, "var major=/Chrome\\/(\\d+)/.exec(navigator.userAgent)[1], B=navigator.userAgentData.brands; put(B.filter(b=>b.brand=='Google Chrome'||b.brand=='Chromium').every(b=>b.version===major)); put(B.length); put(/blood/i.test(navigator.userAgent+JSON.stringify(B))); put(navigator.vendor); put('oscpu' in navigator||'taintEnabled' in navigator)", "true|3|false|Google Inc.|false")?
+    assert nav_gives(mut rt, "navigator.userAgentData.getHighEntropyValues(['uaFullVersion','fullVersionList']).then(h=>put(h.uaFullVersion===h.fullVersionList.find(b=>b.brand=='Google Chrome').version&&h.uaFullVersion.startsWith(major+'.')))", "true")?
+    assert nav_gives(mut rt, "put(Object.keys(chrome).join()); put(typeof chrome.csi().startE+typeof chrome.loadTimes().requestTime+chrome.app.getIsInstalled()+chrome.runtime); var d=Object.getOwnPropertyDescriptor(window,'chrome'); put([d.writable,d.enumerable,d.configurable])", "loadTimes,csi,app|numbernumberfalseundefined|true,true,false")?
+    rt.host.tools.agent = "Other/1"
+    assert nav_gives(mut rt, "put(navigator.userAgentData.brands.length+navigator.userAgentData.platform)", "0")?
+}
+
+test "languages follow the whole Accept-Language header" {
+    let rt = nav_lab()?
+    defer rt.close()
+    rt.host.tools.accept("fr-FR, fr;q=0.9,en;q=0.8")
+    assert nav_gives(mut rt, "put(navigator.language); put(navigator.languages.join())", "fr-FR|fr-FR,fr,en")?
+    rt.host.tools.accept("")
+    assert nav_gives(mut rt, "put(navigator.languages.join())", "en-US,en")?
+}
+
+test "an accessor's source names it, as V8 writes it" {
+    let rt = nav_lab()?
+    defer rt.close()
+    assert nav_gives(mut rt, "put(Object.getOwnPropertyDescriptor(Navigator.prototype,'webdriver').get.toString()); put(Object.getOwnPropertyDescriptor(Map.prototype,'size').get.toString()); put((function f(){}).bind().toString())", "function get webdriver() { [native code] }|function get size() { [native code] }|function () { [native code] }")?
+}
+
+// Texts recorded from Chrome 151.
+test "stacks name the built-ins between scripts, and not the DOM's functions" {
+    let rt = nav_lab()?
+    defer rt.close()
+    assert nav_gives(mut rt, "var at=f=>{try{f()}catch(e){put(e.message+' @'+e.stack.split('\\n')[1].trim())}}; at(()=>Object.create(Navigator.prototype.sendBeacon).toString()); at(()=>{const f=Navigator.prototype.sendBeacon;f instanceof f})", "Function.prototype.toString requires that 'this' be a Function @at Function.toString (<anonymous>)|Function has non-object prototype 'undefined' in instanceof check @at [Symbol.hasInstance] (<anonymous>)")?
+    assert nav_gives(mut rt, "try{[1].map(function cb(){null.x})}catch(e){const l=e.stack.split('\\n');put(/cb/.test(l[1]));put(l[2].trim())}; at(()=>JSON.parse('{')); try{Navigator.prototype.sendBeacon.call({})}catch(e){put(/sendBeacon/.test(e.stack.split('\\n')[1]))}", "true|at Array.map (<anonymous>)|Expected property name or '}' in JSON at position 1 (line 1 column 2) @at JSON.parse (<anonymous>)|false")?
+    assert nav_gives(mut rt, "for(const f of [()=>(-1).toFixed(-1),()=>(1).toPrecision(0),()=>(1).toExponential(-1),()=>(1).toString(1),()=>'a'.repeat(-1),()=>BigInt(1.5)])try{f()}catch(e){put(e.message)}", "toFixed() digits argument must be between 0 and 100|toPrecision() argument must be between 1 and 100|toExponential() argument must be between 0 and 100|toString() radix argument must be between 2 and 36|Invalid count value: -1|The number 1.5 cannot be converted to a BigInt because it is not an integer")?
+}
+
+// Texts and values recorded from Chrome 151.
+test "what this machine cannot do still answers as Chrome does" {
+    let rt = nav_lab()?
+    defer rt.close()
+    rt.host.io.seed = [7; 32]
+    assert nav_gives(mut rt, "navigator.storage.estimate().then(e=>put([e.usage,e.quota]))", "0,10737418240")?
+    assert nav_gives(mut rt, "navigator.credentials.get({otp:{transport:['sms']}}).then(put,put)", "")?
+    assert nav_gives(mut rt, "var M=[{supportedMethods:'https://a.test/pay'}], D={total:{label:'a',amount:{currency:'USD',value:'1.00'}}}, P=new PaymentRequest(M,D); put([P.id.length,P.shippingAddress,P.shippingOption,P.shippingType]); P.canMakePayment().then(put); P.hasEnrolledInstrument().then(put); P.abort().catch(bad)", "36,,,|false|false|InvalidStateError: Failed to execute 'abort' on 'PaymentRequest': No show() or retry() in progress, so nothing to abort")?
+    assert nav_gives(mut rt, "for (const f of [()=>new PaymentRequest([],D), ()=>new PaymentRequest(M,{}), ()=>new PaymentRequest(M,{total:{label:'a',amount:{currency:'x',value:'1'}}}), ()=>new PaymentRequest(M,{total:{label:'a',amount:{currency:'USD',value:'x'}}})]) try{f()}catch(e){bad(e)}", "TypeError: Failed to construct 'PaymentRequest': At least one payment method is required|TypeError: Failed to construct 'PaymentRequest': required member details is undefined.|RangeError: Failed to construct 'PaymentRequest': 'x' is not a valid ISO 4217 currency code, should be well-formed 3-letter alphabetic code.|TypeError: Failed to construct 'PaymentRequest': 'x' is not a valid amount format for total")?
+    assert nav_gives(mut rt, "var O=new PressureObserver(()=>{}); put([PressureObserver.knownSources, Object.isFrozen(PressureObserver.knownSources), O.takeRecords().length]); O.observe('cpu').then(put); O.observe('gpu').catch(bad)", "cpu,true,0|undefined|TypeError: Failed to execute 'observe' on 'PressureObserver': The provided value 'gpu' is not a valid enum value of type PressureSource.")?
+    assert nav_gives(mut rt, "put(documentPictureInPicture.window); documentPictureInPicture.requestWindow().catch(bad); put(new PaymentMethodChangeEvent('x',{methodName:'m'}).methodName)", "null|m|NotAllowedError: Failed to execute 'requestWindow' on 'DocumentPictureInPicture': Document PiP requires user activation")?
 }

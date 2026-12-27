@@ -19,70 +19,70 @@ pub fn call_webrtc(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
             }
             // MediaStreamTrack.kind
             6 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_STREAM_TRACK, web.CLS_MEDIA_STREAM_TRACK)?
+                let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_STREAM_TRACK, web.CLS_MEDIA_STREAM_TRACK_END)?
                 let r = web.MediaStreamTrack_kind(rt, this)
                 rt.ret = web.bind.text(mut rt, r)
             }
             // MediaStreamTrack.id
             8 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_STREAM_TRACK, web.CLS_MEDIA_STREAM_TRACK)?
+                let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_STREAM_TRACK, web.CLS_MEDIA_STREAM_TRACK_END)?
                 let r = web.MediaStreamTrack_id(rt, this)
                 rt.ret = web.bind.text(mut rt, r)
             }
             // MediaStreamTrack.label
             10 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_STREAM_TRACK, web.CLS_MEDIA_STREAM_TRACK)?
+                let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_STREAM_TRACK, web.CLS_MEDIA_STREAM_TRACK_END)?
                 let r = web.MediaStreamTrack_label(rt, this)
                 rt.ret = web.bind.text(mut rt, r)
             }
             // MediaStreamTrack.enabled
             12 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_STREAM_TRACK, web.CLS_MEDIA_STREAM_TRACK)?
+                let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_STREAM_TRACK, web.CLS_MEDIA_STREAM_TRACK_END)?
                 rt.ret = web.bind.boolean(web.MediaStreamTrack_enabled(rt, this))
             }
             13 => webrtc_13(mut rt, a)?
             // MediaStreamTrack.muted
             14 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_MEDIA_STREAM_TRACK, web.CLS_MEDIA_STREAM_TRACK)?
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_MEDIA_STREAM_TRACK, web.CLS_MEDIA_STREAM_TRACK_END)?
                 rt.ret = web.bind.boolean(web.MediaStreamTrack_muted())
             }
             // MediaStreamTrack.readyState
             20 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_STREAM_TRACK, web.CLS_MEDIA_STREAM_TRACK)?
+                let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_STREAM_TRACK, web.CLS_MEDIA_STREAM_TRACK_END)?
                 let r = web.MediaStreamTrack_ready_state(rt, this)
                 rt.ret = web.bind.text(mut rt, r)
             }
             // MediaStreamTrack.contentHint
             24 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_STREAM_TRACK, web.CLS_MEDIA_STREAM_TRACK)?
+                let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_STREAM_TRACK, web.CLS_MEDIA_STREAM_TRACK_END)?
                 let r = web.MediaStreamTrack_content_hint(rt, this)
                 rt.ret = web.bind.text(mut rt, r)
             }
             25 => webrtc_25(mut rt, a)?
             // MediaStreamTrack.clone
             26 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_STREAM_TRACK, web.CLS_MEDIA_STREAM_TRACK)?
+                let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_STREAM_TRACK, web.CLS_MEDIA_STREAM_TRACK_END)?
                 let r = web.MediaStreamTrack_clone(mut rt, this)?
                 rt.ret = web.wrap_media_stream_track(mut rt, r)
             }
             // MediaStreamTrack.getCapabilities
             27 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_MEDIA_STREAM_TRACK, web.CLS_MEDIA_STREAM_TRACK)?
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_MEDIA_STREAM_TRACK, web.CLS_MEDIA_STREAM_TRACK_END)?
                 rt.ret = web.MediaStreamTrack_get_capabilities(mut rt)
             }
             // MediaStreamTrack.getConstraints
             28 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_MEDIA_STREAM_TRACK, web.CLS_MEDIA_STREAM_TRACK)?
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_MEDIA_STREAM_TRACK, web.CLS_MEDIA_STREAM_TRACK_END)?
                 rt.ret = web.MediaStreamTrack_get_constraints(mut rt)
             }
             // MediaStreamTrack.getSettings
             29 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_MEDIA_STREAM_TRACK, web.CLS_MEDIA_STREAM_TRACK)?
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_MEDIA_STREAM_TRACK, web.CLS_MEDIA_STREAM_TRACK_END)?
                 rt.ret = web.MediaStreamTrack_get_settings(mut rt)
             }
             // MediaStreamTrack.stop
             30 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_STREAM_TRACK, web.CLS_MEDIA_STREAM_TRACK)?
+                let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_STREAM_TRACK, web.CLS_MEDIA_STREAM_TRACK_END)?
                 web.MediaStreamTrack_stop(mut rt, this)
                 rt.ret = js.UNDEFINED
             }
@@ -569,7 +569,7 @@ priv fn webrtc_3(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 @inline(never)
 priv fn webrtc_13(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     rt.ret = js.UNDEFINED
-    let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_STREAM_TRACK, web.CLS_MEDIA_STREAM_TRACK)?
+    let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_STREAM_TRACK, web.CLS_MEDIA_STREAM_TRACK_END)?
     let v = web.bind.arg(rt, a, 0)
     let x: bool = web.bind.to_bool(rt, v)
     web.MediaStreamTrack_set_enabled(mut rt, this, x)
@@ -580,7 +580,7 @@ priv fn webrtc_13(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 @inline(never)
 priv fn webrtc_25(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     rt.ret = js.UNDEFINED
-    let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_STREAM_TRACK, web.CLS_MEDIA_STREAM_TRACK)?
+    let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_STREAM_TRACK, web.CLS_MEDIA_STREAM_TRACK_END)?
     let v = web.bind.arg(rt, a, 0)
     let x: str = web.bind.to_text(mut rt, v)?
     web.MediaStreamTrack_set_content_hint(mut rt, this, x)

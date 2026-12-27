@@ -1,0 +1,151 @@
+/// Hardware that isn't here: see absent.idl. Texts and order of checks are Chrome 151's.
+namespace web
+
+pub struct KeyboardLayoutMap {}
+
+pub fn Navigator_gpu(mut rt: js.Runtime) -> js.Value { win_object(mut rt, CLS_GPU) }
+pub fn Navigator_usb(mut rt: js.Runtime) -> js.Value { win_object(mut rt, CLS_USB) }
+pub fn Navigator_serial(mut rt: js.Runtime) -> js.Value { win_object(mut rt, CLS_SERIAL) }
+pub fn Navigator_hid(mut rt: js.Runtime) -> js.Value { win_object(mut rt, CLS_HID) }
+pub fn Navigator_keyboard(mut rt: js.Runtime) -> js.Value { win_object(mut rt, CLS_KEYBOARD) }
+pub fn Navigator_device_posture(mut rt: js.Runtime) -> js.Value { win_object(mut rt, CLS_DEVICE_POSTURE) }
+pub fn DevicePosture_type() -> str { "continuous" }
+
+pub fn GPU_get_preferred_canvas_format() -> str { "rgba8unorm" }
+/// Pages fall back to WebGL then.
+pub fn GPU_request_adapter(mut rt: js.Runtime, options: js.Value) -> js.Value { js.NULL }
+
+/// A chooser with nothing in it, closed.
+priv fn nothing_chosen(mut rt: js.Runtime, name: str, method: str, none: str) -> js.Throw {
+    if !take_activation(mut rt.host) { return dom_error(mut rt, "SecurityError", "Failed to execute '$method' on '$name': Must be handling a user gesture to show a permission request.") }
+    dom_error(mut rt, "NotFoundError", "Failed to execute '$method' on '$name': $none")
+}
+pub fn USB_get_devices(mut rt: js.Runtime) -> js.Value { rt.new_array([]) }
+pub fn USB_request_device(mut rt: js.Runtime, options: js.Value) -> js.Value fails { js.Throw } { fail nothing_chosen(mut rt, "USB", "requestDevice", "No device selected.") }
+pub fn Serial_get_ports(mut rt: js.Runtime) -> js.Value { rt.new_array([]) }
+pub fn Serial_request_port(mut rt: js.Runtime, options: js.Value) -> js.Value fails { js.Throw } { fail nothing_chosen(mut rt, "Serial", "requestPort", "No port selected by the user.") }
+pub fn HID_get_devices(mut rt: js.Runtime) -> js.Value { rt.new_array([]) }
+pub fn HID_request_device(mut rt: js.Runtime, options: js.Value) -> js.Value fails { js.Throw } {
+    if !take_activation(mut rt.host) { fail dom_error(mut rt, "SecurityError", "Failed to execute 'requestDevice' on 'HID': Must be handling a user gesture to show a permission request.") }
+    // WebHID answers a closed chooser with an empty list.
+    rt.new_array([])
+}
+
+/// The layout that key events here follow: a US keyboard.
+priv const LAYOUT: str = "Backquote` Backslash\\ BracketLeft[ BracketRight] Comma, Digit00 Digit11 Digit22 Digit33 Digit44 Digit55 Digit66 Digit77 Digit88 Digit99 Equal= IntlBackslash< KeyAa KeyBb KeyCc KeyDd KeyEe KeyFf KeyGg KeyHh KeyIi KeyJj KeyKk KeyLl KeyMm KeyNn KeyOo KeyPp KeyQq KeyRr KeySs KeyTt KeyUu KeyVv KeyWw KeyXx KeyYy KeyZz Minus- Period. Quote' Semicolon; Slash/"
+pub fn Keyboard_get_layout_map(mut rt: js.Runtime) -> js.Value { let h = add_keyboard_layout_map(mut rt, KeyboardLayoutMap {}); wrap_keyboard_layout_map(mut rt, h) }
+pub fn Keyboard_lock(mut rt: js.Runtime, codes: js.Value) -> js.Value fails { js.Throw } { fail dom_error(mut rt, "InvalidStateError", "lock() request could not be registered.") }
+pub fn Keyboard_unlock() {}
+pub fn KeyboardLayoutMap_pair_at(this: Handle, i: u32) -> Option<(str, str)> {
+    let all = LAYOUT.split(" ")
+    if i.to_u64() >= all.len() { return .None }
+    let x = all[i]
+    .Some((base.own(x[..x.len() - 1]), base.own(x[x.len() - 1..])))
+}
+pub fn KeyboardLayoutMap_size() -> u32 { LAYOUT.split(" ").len().to_u32() }
+pub fn KeyboardLayoutMap_get(rt: js.Runtime, this: Handle, code: str) -> Option<str> {
+    for x in LAYOUT.split(" ") { if x[..x.len() - 1] == code { return .Some(base.own(x[x.len() - 1..])) } }
+    .None
+}
+pub fn KeyboardLayoutMap_has(rt: js.Runtime, this: Handle, code: str) -> bool { KeyboardLayoutMap_get(rt, this, code).is_some() }
+
+// -- Payments, texts recorded from Chrome 151 --------------------------------------------------------
+
+pub struct PaymentRequest { pub id: str = "", pub method: str = "", pub shipping: Option<str> = .None }
+
+pub fn PaymentRequest_new(mut rt: js.Runtime, methods: Vec<js.Value>, details: js.Value, options: js.Value) -> Handle fails { js.Throw } {
+    let bad = "Failed to construct 'PaymentRequest': "
+    if !details.is_object() { fail rt.type_error("${bad}required member details is undefined.") }
+    let total = rt.get_str(details, "total")?
+    if total.is_undefined() { fail rt.type_error("${bad}required member details is undefined.") }
+    if methods.is_empty() { fail rt.type_error("${bad}At least one payment method is required") }
+    let method = ""
+    for m in methods {
+        if !m.is_object() { fail rt.type_error("${bad}The provided value is not of type 'PaymentMethodData'.") }
+        let v = rt.get_str(m, "supportedMethods")?
+        if v.is_undefined() { fail rt.type_error("${bad}Failed to read the 'supportedMethods' property from 'PaymentMethodData': Required member is undefined.") }
+        if method == "" { method = rt.to_text(v)? }
+    }
+    let amount = if total.is_object() { rt.get_str(total, "amount")? } else { js.UNDEFINED }
+    if !amount.is_object() { fail rt.type_error("${bad}Failed to read the 'amount' property from 'PaymentItem': Required member is undefined.") }
+    let c = rt.get_str(amount, "currency")?
+    let currency = rt.to_text(c)?
+    if !three_letters(currency) { fail rt.range_error("${bad}'$currency' is not a valid ISO 4217 currency code, should be well-formed 3-letter alphabetic code.") }
+    let x = rt.get_str(amount, "value")?
+    let value = rt.to_text(x)?
+    if !valid_amount(value) { fail rt.type_error("${bad}'$value' is not a valid amount format for total") }
+    let id = rt.get_str(details, "id")?
+    let ship = if options.is_object() { rt.get_str(options, "requestShipping")? } else { js.UNDEFINED }
+    let name = if id.is_undefined() { Crypto_random_uuid(mut rt)? } else { rt.to_text(id)? }
+    add_payment_request(mut rt, PaymentRequest { id: name, method, shipping: if !ship.is_undefined() && rt.truthy(ship) { .Some("shipping") } else { .None } })
+}
+priv fn three_letters(s: str) -> bool {
+    if s.len() != 3 { return false }
+    for i in 0..3 {
+        let c = s.byte(i)
+        if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) { return false }
+    }
+    true
+}
+priv fn valid_amount(s: str) -> bool {
+    let digits: u64 = 0
+    let dot = false
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        if c >= '0' && c <= '9' { digits += 1; continue }
+        if c != '.' || dot || digits == 0 || i + 1 == s.len() { return false }
+        dot = true
+    }
+    digits > 0
+}
+pub fn PaymentRequest_id(rt: js.Runtime, this: Handle) -> str { rt.host.slots.payment_request.at[this.ix].id.clone() }
+pub fn PaymentRequest_shipping_address() -> js.Value { js.NULL }
+pub fn PaymentRequest_shipping_option() -> Option<str> { .None }
+pub fn PaymentRequest_shipping_type(rt: js.Runtime, this: Handle) -> Option<str> { rt.host.slots.payment_request.at[this.ix].shipping.clone() }
+pub fn PaymentRequest_abort(mut rt: js.Runtime, this: Handle) -> js.Value fails { js.Throw } { fail dom_error(mut rt, "InvalidStateError", "Failed to execute 'abort' on 'PaymentRequest': No show() or retry() in progress, so nothing to abort") }
+pub fn PaymentRequest_can_make_payment(this: Handle) -> js.Value { js.FALSE }
+pub fn PaymentRequest_has_enrolled_instrument(this: Handle) -> js.Value { js.FALSE }
+pub fn PaymentRequest_show(mut rt: js.Runtime, this: Handle, details: js.Value) -> js.Value fails { js.Throw } {
+    let method = rt.host.slots.payment_request.at[this.ix].method.clone()
+    fail dom_error(mut rt, "NotSupportedError", "The payment method \"$method\" is not supported.")
+}
+pub fn PaymentRequestUpdateEvent_new(mut rt: js.Runtime, name: str, init: EventInit) -> Handle { new_event(mut rt, CLS_PAYMENT_REQUEST_UPDATE_EVENT, name, init) }
+pub fn PaymentRequestUpdateEvent_update_with(mut rt: js.Runtime, this: Handle, details: js.Value) fails { js.Throw } {
+    fail dom_error(mut rt, "InvalidStateError", "Failed to execute 'updateWith' on 'PaymentRequestUpdateEvent': The event is not trusted")
+}
+
+pub fn Window_document_picture_in_picture(mut rt: js.Runtime) -> js.Value { win_object(mut rt, CLS_DOCUMENT_PICTURE_IN_PICTURE) }
+pub fn DocumentPictureInPicture_window() -> js.Value { js.NULL }
+pub fn DocumentPictureInPicture_request_window(mut rt: js.Runtime, options: js.Value) -> js.Value fails { js.Throw } {
+    let why = if take_activation(mut rt.host) { "Document PiP is not available" } else { "Document PiP requires user activation" }
+    fail dom_error(mut rt, "NotAllowedError", "Failed to execute 'requestWindow' on 'DocumentPictureInPicture': $why")
+}
+
+pub struct PressureObserver {}
+pub fn PressureObserver_new(mut rt: js.Runtime, callback: js.Value) -> Handle fails { js.Throw } {
+    if !rt.is_callable(callback) { fail rt.type_error("Failed to construct 'PressureObserver': parameter 1 is not of type 'Function'.") }
+    add_pressure_observer(mut rt, PressureObserver {})
+}
+pub fn PressureObserver_known_sources(mut rt: js.Runtime) -> js.Value {
+    if rt.host.bindings.singletons.lookup(CLS_PRESSURE_OBSERVER) is .Some(v) { return v }
+    let cpu = rt.str("cpu")
+    let v = web.bind.array(mut rt, [cpu], true)
+    let _ = rt.root(v)
+    rt.host.bindings.singletons.insert(CLS_PRESSURE_OBSERVER, v)
+    v
+}
+priv fn pressure_source(mut rt: js.Runtime, name: str, method: str) fails { js.Throw } {
+    if name != "cpu" { fail rt.type_error("Failed to execute '$method' on 'PressureObserver': The provided value '$name' is not a valid enum value of type PressureSource.") }
+}
+pub fn PressureObserver_observe(mut rt: js.Runtime, this: Handle, source: str, options: js.Value) -> js.Value fails { js.Throw } { pressure_source(mut rt, source, "observe")?; js.UNDEFINED }
+pub fn PressureObserver_unobserve(mut rt: js.Runtime, this: Handle, source: str) fails { js.Throw } { pressure_source(mut rt, source, "unobserve")? }
+pub fn PressureObserver_disconnect(this: Handle) {}
+pub fn PressureObserver_take_records(this: Handle) -> Vec<js.Value> { [] }
+pub fn PaymentMethodChangeEvent_new(mut rt: js.Runtime, name: str, init: PaymentMethodChangeEventInit) -> Handle {
+    let h = new_event(mut rt, CLS_PAYMENT_METHOD_CHANGE_EVENT, name, init.base)
+    let o = event_data(mut rt, h)
+    init.fill(mut rt, o)
+    h
+}
+pub fn PaymentMethodChangeEvent_method_name(mut rt: js.Runtime, this: Handle) -> js.Value { field_or(mut rt, this, "methodName", js.EMPTY_STRING) }
+pub fn PaymentMethodChangeEvent_method_details(mut rt: js.Runtime, this: Handle) -> js.Value { field_or(mut rt, this, "methodDetails", js.NULL) }

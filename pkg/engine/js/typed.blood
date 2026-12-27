@@ -543,6 +543,25 @@ pub fn Runtime.has_float32_samples(rt: Runtime, v: Value) -> bool {
     rt.class_of(v) == CLASS_TYPED_ARRAY && rt.hidden(v, 3).ix() == FLOAT32_KIND && view_span(rt, v).is_some()
 }
 
+/// The samples of a Float32Array, none when it is detached or something else.
+pub fn Runtime.float32_read(rt: Runtime, v: Value) -> Vec<f32> {
+    let out: Vec<f32> = []
+    if !rt.has_float32_samples(v) { return out }
+    let .Some(s) = view_span(rt, v) else { return out }
+    for i in 0..s.bytes / 4 { out.push(std.f32.from_bits(read_bits(rt, s, 4 * i, 4, true).to_u32())) }
+    out
+}
+
+/// Write `samples` from element `start` on, as many as fit.
+pub fn Runtime.float32_write(mut rt: Runtime, v: Value, start: u64, samples: [f32]) {
+    if !rt.has_float32_samples(v) { return }
+    let .Some(d) = view_span(rt, v) else { return }
+    for i in 0..samples.len {
+        if (start + i) * 4 + 4 > d.bytes { return }
+        write_bits(mut rt, d, (start + i) * 4, 4, true, samples[i].to_bits().to_u64())
+    }
+}
+
 /// Copy or mix a bounded span without allocating property names or invoking
 /// user code. Resolve the views here so offsets and detached buffers are checked.
 pub fn Runtime.float32_samples(mut rt: Runtime, dst: Value, start: u32, src: Value, offset: u32, count: u32, mix: bool, gain: f32) fails { Throw } {

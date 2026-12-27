@@ -1,0 +1,452 @@
+/// Signal processing for Web Audio: plain samples in and out, no scripts. The oscillator tables, the
+/// compressor and the analyser follow the published algorithms of Blink, in the same single precision,
+/// so that offline graphs give the same samples up to rounding. See THIRD-PARTY.md.
+namespace web
+
+const AUDIO_BLOCK: u64 = 128
+priv const PI64: f64 = 3.141592653589793
+
+priv fn powf(x: f32, y: f32) -> f32 { std.f64.pow(x.to_f64(), y.to_f64()).to_f32() }
+priv fn to_db(x: f32) -> f32 { 20.0f32 * js.num.log10(x.to_f64()).to_f32() }
+priv fn from_db(x: f32) -> f32 { powf(10.0f32, 0.05f32 * x) }
+priv fn abs32(x: f32) -> f32 { if x < 0.0f32 { -x } else { x } }
+priv fn wild(x: f32) -> bool { !x.is_finite() }
+
+/// In place, `re.len()` a power of two. `sign` is -1 forward and 1 back, unscaled.
+fn audio_fft(mut re: Vec<f64>, mut im: Vec<f64>, sign: f64) {
+    let n = re.len()
+    let j: u64 = 0
+    for i in 1..n {
+        let bit = n >> 1
+        while j & bit != 0 { j = j ^ bit; bit = bit >> 1 }
+        j = j ^ bit
+        if i < j {
+            let a = re[i]; re[i] = re[j]; re[j] = a
+            let b = im[i]; im[i] = im[j]; im[j] = b
+        }
+    }
+    let len: u64 = 2
+    while len <= n {
+        let half = len / 2
+        let wr: Vec<f64> = Vec.with_capacity(half)
+        let wi: Vec<f64> = Vec.with_capacity(half)
+        for k in 0..half {
+            let t = sign * 2.0 * PI64 * k.to_f64() / len.to_f64()
+            wr.push(std.f64.cos(t))
+            wi.push(std.f64.sin(t))
+        }
+        let i: u64 = 0
+        while i < n {
+            for k in 0..half {
+                let p = i + k
+                let q = p + half
+                let xr = re[q] * wr[k] - im[q] * wi[k]
+                let xi = re[q] * wi[k] + im[q] * wr[k]
+                re[q] = re[p] - xr
+                im[q] = im[p] - xi
+                re[p] = re[p] + xr
+                im[p] = im[p] + xi
+            }
+            i += len
+        }
+        len = len * 2
+    }
+}
+
+// -- Oscillators ------------------------------------------------------------------------------------
+
+/// One period in several versions, each with fewer partials than the last, three to the octave: none may
+/// pass half the sample rate.
+struct WaveTables { size: u64 = 0, rate: f32 = 0.0, lowest: f32 = 0.0, tables: Vec<Vec<f32>> = [], scale: f32 = 1.0, real: Vec<f32> = [], imag: Vec<f32> = [] }
+
+fn WaveTables.new(rate: f32, real: Vec<f32>, imag: Vec<f32>, normalize: bool) -> WaveTables {
+    let size: u64 = if rate <= 24000.0f32 { 2048 } else if rate <= 88200.0f32 { 4096 } else { 16384 }
+    let ranges = (0.5 + 3.0 * js.num.log2(size.to_f64())).to_u64()
+    let w = WaveTables { size, rate, lowest: 0.5f32 * rate / (size / 2).to_f32(), real: real.clone(), imag: imag.clone() }
+    for _ in 0..ranges { w.tables.push([]) }
+    // The first has all partials and so the peak that scales the others.
+    let first = w.build(0)
+    if normalize {
+        let peak = 0.0f32
+        for x in first { if abs32(x) > peak { peak = abs32(x) } }
+        if peak > 0.0f32 { w.scale = 1.0f32 / peak }
+    } else { w.scale = 0.5f32 }
+    w
+}
+
+/// Coefficients of a basic waveform, `half` of them.
+fn basic_wave(kind: str, half: u64) -> Vec<f32> {
+    let out: Vec<f32> = Vec.with_capacity(half)
+    out.push(0.0f32)
+    for n in 1..half {
+        let f = (2.0 / (n.to_f64() * PI64)).to_f32()
+        let odd = n % 2 == 1
+        out.push(match kind {
+            "square" => if odd { 2.0f32 * f } else { 0.0f32 }
+            "sawtooth" => if odd { f } else { -f }
+            "triangle" => if odd { 2.0f32 * (f * f) * (if ((n - 1) >> 1) % 2 == 1 { -1.0f32 } else { 1.0f32 }) } else { 0.0f32 }
+            _ => if n == 1 { 1.0f32 } else { 0.0f32 }
+        })
+    }
+    out
+}
+
+priv fn WaveTables.build(w: WaveTables, range: u64) -> Vec<f32> {
+    let half = w.size / 2
+    let kept = (std.f64.pow(2.0, 0.0 - range.to_f64() * 400.0 / 1200.0) * half.to_f64()).to_u64()
+    let re: Vec<f64> = Vec.filled(w.size, 0.0)
+    let im: Vec<f64> = Vec.filled(w.size, 0.0)
+    let count = std.num.min(std.num.min(half, w.imag.len()), kept + 1)
+    for i in 1..count {
+        // A cosine and a sine of this many turns: the conjugate half makes the sum real.
+        re[i] = w.real[i].to_f64()
+        im[i] = 0.0 - w.imag[i].to_f64()
+        re[w.size - i] = re[i]
+        im[w.size - i] = 0.0 - im[i]
+    }
+    audio_fft(mut re, mut im, 1.0)
+    let out: Vec<f32> = Vec.with_capacity(w.size)
+    for x in re { out.push(x.to_f32()) }
+    out
+}
+
+fn WaveTables.table(mut w: WaveTables, range: u64) {
+    if !w.tables[range].is_empty() { return }
+    let t = w.build(range)
+    for i in 0..t.len() { t[i] = t[i] * w.scale }
+    w.tables[range] = move t
+}
+
+/// A whole block of a steady tone that steps far through its table, as Blink computes it: four phases at a time in single
+/// precision, and a double for where the next block starts.
+fn WaveTables.block(mut w: WaveTables, at: f64, freq: f32, mut out: Vec<f32>) -> f64 {
+    let (more, less, mix) = w.pick(freq)
+    let size = w.size.to_f32()
+    let inverse = 1.0f32 / size
+    let mask = w.size - 1
+    let incr = freq * (size / w.rate)
+    let lane: [f32; 4] = [0.0f32; 4]
+    for j in 0u64..4u64 { lane[j] = (at + (j.to_f32() * incr).to_f64()).to_f32(); lane[j] = lane[j] - (lane[j] * inverse).floor() * size }
+    for i in 0..AUDIO_BLOCK {
+        let j = i % 4
+        let x = lane[j]
+        let k = x.to_u64() & mask
+        let n = (k + 1) & mask
+        let t = x - k.to_f32()
+        let a = w.tables[more][k] + t * (w.tables[more][n] - w.tables[more][k])
+        let b = w.tables[less][k] + t * (w.tables[less][n] - w.tables[less][k])
+        out[i] = a + mix * (b - a)
+        x = x + 4.0f32 * incr
+        lane[j] = x - (x * inverse).floor() * size
+    }
+    let next = at + (AUDIO_BLOCK.to_f32() * incr).to_f64()
+    next - (next / size.to_f64()).floor() * size.to_f64()
+}
+
+/// The two tables for a tone and how much of the second.
+priv fn WaveTables.pick(mut w: WaveTables, freq: f32) -> (u64, u64, f32) {
+    let f = abs32(freq)
+    let ratio = if f > 0.0f32 { f / w.lowest } else { 0.5f32 }
+    let pitch = 1.0f32 + js.num.log2(ratio.to_f64()).to_f32() * 1200.0f32 / 400.0f32
+    let top = (w.tables.len() - 1).to_f32()
+    pitch = if pitch < 0.0f32 { 0.0f32 } else if pitch > top { top } else { pitch }
+    let more = pitch.to_u64()
+    let less = if more + 1 < w.tables.len() { more + 1 } else { more }
+    w.table(more)
+    w.table(less)
+    (more, less, pitch - more.to_f32())
+}
+
+/// The sample at `at`, in table steps, for a tone of `freq` hertz.
+fn WaveTables.sample(mut w: WaveTables, at: f64, freq: f32) -> f32 {
+    let f = abs32(freq)
+    let (more, less, mix) = w.pick(freq)
+    let mask = w.size - 1
+    let i = at.to_u64() & mask
+    let k = (i + 1) & mask
+    let t = at.to_f32().to_f64() - i.to_f64()
+    let incr = f * w.size.to_f32() / w.rate
+    let a = 0.0
+    let b = 0.0
+    if incr >= 0.3f32 {
+        a = (1.0 - t) * w.tables[more][i].to_f64() + t * w.tables[more][k].to_f64()
+        b = (1.0 - t) * w.tables[less][i].to_f64() + t * w.tables[less][k].to_f64()
+    } else {
+        // Slow tones step less than a sample: a parabola through three.
+        let p = (i + mask) & mask
+        let c0 = 0.5 * t * (t - 1.0)
+        let c1 = 1.0 - t * t
+        let c2 = 0.5 * t * (t + 1.0)
+        a = c0 * w.tables[more][p].to_f64() + c1 * w.tables[more][i].to_f64() + c2 * w.tables[more][k].to_f64()
+        b = c0 * w.tables[less][p].to_f64() + c1 * w.tables[less][i].to_f64() + c2 * w.tables[less][k].to_f64()
+    }
+    ((1.0 - mix.to_f64()) * a + mix.to_f64() * b).to_f32()
+}
+
+// -- DynamicsCompressorNode -------------------------------------------------------------------------
+
+struct Compressor {
+    rate: f32 = 0.0
+    average: f32 = 0.0
+    gain: f32 = 1.0
+    metering: f32 = 0.0
+    deepest: f32 = -1.0
+    delay: Vec<Vec<f32>> = []
+    read: u64 = 0
+    write: u64 = 0
+    // The static curve for these settings.
+    threshold: f32 = 1.0
+    knee: f32 = 1.0
+    ratio: f32 = 0.0
+    linear: f32 = 0.0
+    slope: f32 = 0.0
+    knee_end: f32 = 0.0
+    knee_end_db: f32 = 0.0
+    knee_out_db: f32 = 0.0
+    k: f32 = 0.0
+}
+
+fn Compressor.new(rate: f32) -> Compressor {
+    let frames = (0.006f32 * rate).to_u64()
+    Compressor { rate, delay: [Vec.filled(1024, 0.0f32), Vec.filled(1024, 0.0f32)], write: std.num.min(frames, 1023) }
+}
+
+priv fn Compressor.knee_curve(c: Compressor, x: f32, k: f32) -> f32 {
+    if x < c.linear { return x }
+    c.linear + (1.0f32 - js.num.exp((0.0f32 - k * (x - c.linear)).to_f64()).to_f32()) / k
+}
+priv fn Compressor.saturate(c: Compressor, x: f32) -> f32 {
+    if x < c.knee_end { return c.knee_curve(x, c.k) }
+    from_db(c.knee_out_db + c.slope * (to_db(x) - c.knee_end_db))
+}
+priv fn Compressor.slope_at(c: Compressor, x: f32, k: f32) -> f32 {
+    if x < c.linear { return 1.0f32 }
+    let y = (x.to_f64() * 1.001).to_f32()
+    (to_db(c.knee_curve(y, k)) - to_db(c.knee_curve(x, k))) / (to_db(y) - to_db(x))
+}
+priv fn Compressor.settle(mut c: Compressor, threshold: f32, knee: f32, ratio: f32) {
+    if threshold == c.threshold && knee == c.knee && ratio == c.ratio { return }
+    c.threshold = threshold
+    c.linear = from_db(threshold)
+    c.knee = knee
+    c.ratio = ratio
+    c.slope = 1.0f32 / ratio
+    let x = from_db(threshold + knee)
+    let low = 0.1f32
+    let high = 10000.0f32
+    let k = 5.0f32
+    for _ in 0..15 {
+        if c.slope_at(x, k) < c.slope { high = k } else { low = k }
+        k = std.f32.sqrt(low * high)
+    }
+    c.knee_end_db = threshold + knee
+    c.knee_end = from_db(c.knee_end_db)
+    c.knee_out_db = to_db(c.knee_curve(c.knee_end, k))
+    c.k = k
+}
+
+/// One block. Stereo out, the look-ahead late.
+fn Compressor.run(mut c: Compressor, source: Vec<Vec<f32>>, threshold: f32, knee: f32, ratio: f32, attack: f32, release: f32) -> Vec<Vec<f32>> {
+    c.settle(threshold, knee, ratio)
+    let makeup = powf(1.0f32 / c.saturate(1.0f32), 0.6f32)
+    let attack_frames = (if attack < 0.001f32 { 0.001f32 } else { attack }) * c.rate
+    let release_frames = c.rate * release
+    let sat_frames = 0.0025f32 * c.rate
+    let y1 = release_frames * 0.09f32
+    let y2 = release_frames * 0.16f32
+    let y3 = release_frames * 0.42f32
+    let y4 = release_frames * 0.98f32
+    // The release gets longer the less there is left to release: a curve through those four.
+    let p0 = 0.9999999999999998f32 * y1 + 1.8432219684323923e-16f32 * y2 - 1.9373394351676423e-16f32 * y3 + 8.824516011816245e-18f32 * y4
+    let p1 = -1.5788320352845888f32 * y1 + 2.3305837032074286f32 * y2 - 0.9141194204840429f32 * y3 + 0.1623677525612032f32 * y4
+    let p2 = 0.5334142869106424f32 * y1 - 1.272736789213631f32 * y2 + 0.9258856042207512f32 * y3 - 0.18656310191776226f32 * y4
+    let p3 = 0.08783463138207234f32 * y1 - 0.1694162967925622f32 * y2 + 0.08588057951595272f32 * y3 - 0.00429891410546283f32 * y4
+    let p4 = -0.042416883008123074f32 * y1 + 0.1115693827987602f32 * y2 - 0.09764676325265872f32 * y3 + 0.028494263462021576f32 * y4
+    let half_pi = (PI64 / 2.0).to_f32()
+    let meter = 1.0f32 - js.num.exp((-1.0f32 / (c.rate * 0.325f32)).to_f64()).to_f32()
+    let out: Vec<Vec<f32>> = audio_silence(2)
+    let at: u64 = 0
+    while at < AUDIO_BLOCK {
+        if wild(c.average) { c.average = 1.0f32 }
+        let wanted = js.num.asin(c.average.to_f64()).to_f32() / half_pi
+        let releasing = wanted > c.gain
+        let diff = if wanted == 0.0f32 { if releasing { -1.0f32 } else { 1.0f32 } } else { to_db(c.gain / wanted) }
+        let rate = 0.0f32
+        if releasing {
+            c.deepest = -1.0f32
+            if wild(diff) { diff = -1.0f32 }
+            let x = if diff < -12.0f32 { -12.0f32 } else if diff > 0.0f32 { 0.0f32 } else { diff }
+            x = 0.25f32 * (x + 12.0f32)
+            let x2 = x * x
+            let x3 = x2 * x
+            let x4 = x2 * x2
+            rate = from_db(5.0f32 / (p0 + p1 * x + p2 * x2 + p3 * x3 + p4 * x4))
+        } else {
+            if wild(diff) { diff = 1.0f32 }
+            if c.deepest == -1.0f32 || c.deepest < diff { c.deepest = diff }
+            let worst = if c.deepest < 0.5f32 { 0.5f32 } else { c.deepest }
+            rate = 1.0f32 - powf(0.25f32 / worst, 1.0f32 / attack_frames)
+        }
+        for _ in 0..32 {
+            let loudest = 0.0f32
+            for ch in 0u64..2u64 {
+                let x = if source.is_empty() { 0.0f32 } else { source[std.num.min(ch, source.len() - 1)][at] }
+                c.delay[ch][c.write] = x
+                if abs32(x) > loudest { loudest = abs32(x) }
+            }
+            let shrink = if loudest <= 0.0001f32 { 1.0f32 } else { c.saturate(loudest) / loudest }
+            let shrink_db = 0.0f32 - to_db(shrink)
+            if shrink_db < 2.0f32 { shrink_db = 2.0f32 }
+            let back = from_db(shrink_db / sat_frames) - 1.0f32
+            c.average += (shrink - c.average) * (if shrink > c.average { back } else { 1.0f32 })
+            if c.average > 1.0f32 { c.average = 1.0f32 }
+            if wild(c.average) { c.average = 1.0f32 }
+            if rate < 1.0f32 { c.gain += (wanted - c.gain) * rate }
+            else {
+                c.gain = c.gain * rate
+                if c.gain > 1.0f32 { c.gain = 1.0f32 }
+            }
+            let warped = js.num.sin((half_pi * c.gain).to_f64()).to_f32()
+            let total = makeup * warped
+            let real_db = to_db(warped)
+            if real_db < c.metering { c.metering = real_db } else { c.metering += (real_db - c.metering) * meter }
+            for ch in 0u64..2u64 { out[ch][at] = c.delay[ch][c.read] * total }
+            at += 1
+            c.read = (c.read + 1) & 1023
+            c.write = (c.write + 1) & 1023
+        }
+    }
+    out
+}
+
+// -- BiquadFilterNode, by the formulas of the Web Audio specification ---------------------------------
+
+@derive(Copy)
+struct Biquad { b0: f64 = 1.0, b1: f64 = 0.0, b2: f64 = 0.0, a1: f64 = 0.0, a2: f64 = 0.0 }
+
+fn biquad(kind: str, rate: f32, freq: f64, q: f64, gain: f64) -> Biquad {
+    let nyquist = rate.to_f64() / 2.0
+    let f = if freq < 0.0 { 0.0 } else if freq > nyquist { nyquist } else { freq }
+    let w = PI64 * f / nyquist
+    let a = std.f64.pow(10.0, gain / 40.0)
+    let sin = std.f64.sin(w)
+    let cos = std.f64.cos(w)
+    let aq = sin / (2.0 * q)
+    let ad = sin / (2.0 * std.f64.pow(10.0, q / 20.0))
+    let s = sin / 2.0 * std.f64.sqrt(2.0)
+    let t = 2.0 * std.f64.sqrt(a) * s
+    // At the ends of the band the formulas divide nothing by nothing: the limits.
+    if f <= 0.0 || f >= nyquist {
+        let end = f > 0.0
+        let level = match kind {
+            "lowpass" => if end { 1.0 } else { 0.0 }
+            "highpass" => if end { 0.0 } else { 1.0 }
+            "bandpass" => 0.0
+            "lowshelf" => if end { a * a } else { 1.0 }
+            "highshelf" => if end { 1.0 } else { a * a }
+            _ => 1.0
+        }
+        return Biquad { b0: level }
+    }
+    let set: (f64, f64, f64, f64, f64, f64) = match kind {
+        "lowpass" => ((1.0 - cos) / 2.0, 1.0 - cos, (1.0 - cos) / 2.0, 1.0 + ad, -2.0 * cos, 1.0 - ad)
+        "highpass" => ((1.0 + cos) / 2.0, 0.0 - (1.0 + cos), (1.0 + cos) / 2.0, 1.0 + ad, -2.0 * cos, 1.0 - ad)
+        "bandpass" => if q > 0.0 { (aq, 0.0, 0.0 - aq, 1.0 + aq, -2.0 * cos, 1.0 - aq) } else { (1.0, 0.0, 0.0, 1.0, 0.0, 0.0) }
+        "notch" => if q > 0.0 { (1.0, -2.0 * cos, 1.0, 1.0 + aq, -2.0 * cos, 1.0 - aq) } else { (0.0, 0.0, 0.0, 1.0, 0.0, 0.0) }
+        "allpass" => if q > 0.0 { (1.0 - aq, -2.0 * cos, 1.0 + aq, 1.0 + aq, -2.0 * cos, 1.0 - aq) } else { (-1.0, 0.0, 0.0, 1.0, 0.0, 0.0) }
+        "peaking" => if q > 0.0 { (1.0 + aq * a, -2.0 * cos, 1.0 - aq * a, 1.0 + aq / a, -2.0 * cos, 1.0 - aq / a) } else { (a * a, 0.0, 0.0, 1.0, 0.0, 0.0) }
+        "lowshelf" => (a * ((a + 1.0) - (a - 1.0) * cos + t), 2.0 * a * ((a - 1.0) - (a + 1.0) * cos), a * ((a + 1.0) - (a - 1.0) * cos - t)
+            (a + 1.0) + (a - 1.0) * cos + t, -2.0 * ((a - 1.0) + (a + 1.0) * cos), (a + 1.0) + (a - 1.0) * cos - t)
+        _ => (a * ((a + 1.0) + (a - 1.0) * cos + t), -2.0 * a * ((a - 1.0) + (a + 1.0) * cos), a * ((a + 1.0) + (a - 1.0) * cos - t)
+            (a + 1.0) - (a - 1.0) * cos + t, 2.0 * ((a - 1.0) - (a + 1.0) * cos), (a + 1.0) - (a - 1.0) * cos - t)
+    }
+    Biquad { b0: set.0 / set.3, b1: set.1 / set.3, b2: set.2 / set.3, a1: set.4 / set.3, a2: set.5 / set.3 }
+}
+
+/// Magnitude and phase at `f`, a fraction of half the sample rate.
+fn Biquad.response(c: Biquad, f: f64) -> (f32, f32) {
+    if !(f >= 0.0 && f <= 1.0) { return (std.f32.NAN, std.f32.NAN) }
+    let w = 0.0 - PI64 * f
+    let zr = std.f64.cos(w)
+    let zi = std.f64.sin(w)
+    let z2r = zr * zr - zi * zi
+    let z2i = 2.0 * zr * zi
+    let nr = c.b0 + c.b1 * zr + c.b2 * z2r
+    let ni = c.b1 * zi + c.b2 * z2i
+    let dr = 1.0 + c.a1 * zr + c.a2 * z2r
+    let di = c.a1 * zi + c.a2 * z2i
+    let d = dr * dr + di * di
+    let r = (nr * dr + ni * di) / d
+    let i = (ni * dr - nr * di) / d
+    (std.f64.sqrt(r * r + i * i).to_f32(), js.num.atan2(i, r).to_f32())
+}
+
+// -- AnalyserNode -----------------------------------------------------------------------------------
+
+/// Smoothed magnitudes of the last `n` samples of `ring`, which ends before `at`.
+fn analyse(ring: Vec<f32>, at: u64, n: u64, smoothing: f64, mut last: Vec<f32>) {
+    let re: Vec<f64> = Vec.with_capacity(n)
+    for i in 0..n {
+        let x = i.to_f64() / n.to_f64()
+        let window = 0.42 - 0.5 * std.f64.cos(2.0 * PI64 * x) + 0.08 * std.f64.cos(4.0 * PI64 * x)
+        re.push((ring_at(ring, at, n, i) * window.to_f32()).to_f64())
+    }
+    let im: Vec<f64> = Vec.filled(n, 0.0)
+    audio_fft(mut re, mut im, -1.0)
+    if last.len() != n / 2 { last = Vec.filled(n / 2, 0.0f32) }
+    for i in 0..n / 2 {
+        let imag = if i == 0 { 0.0 } else { im[i] }
+        let m = std.f64.sqrt(re[i] * re[i] + imag * imag) / n.to_f64()
+        let v = smoothing * last[i].to_f64() + (1.0 - smoothing) * m
+        last[i] = if v.is_finite() { v.to_f32() } else { 0.0f32 }
+    }
+}
+/// Sample `i` of the last `n` written.
+fn ring_at(ring: Vec<f32>, at: u64, n: u64, i: u64) -> f32 {
+    if ring.is_empty() { 0.0f32 } else { ring[(at + ring.len() - n + i) % ring.len()] }
+}
+
+// -- Channels ---------------------------------------------------------------------------------------
+
+/// Add `from` to `into`, which has as many channels as it will get. Speaker layouts mix, others match up.
+fn audio_mix(mut into: Vec<Vec<f32>>, from: Vec<Vec<f32>>, discrete: bool) {
+    let a = from.len()
+    let b = into.len()
+    if a == 0 || b == 0 { return }
+    for i in 0..into[0].len() {
+        if discrete || a == b || !(a is 1 | 2 | 4 | 6) || !(b is 1 | 2 | 4 | 6) {
+            for ch in 0..std.num.min(a, b) { into[ch][i] += from[ch][i] }
+            continue
+        }
+        if a == 1 {
+            if b == 6 { into[2][i] += from[0][i] } else { into[0][i] += from[0][i]; into[1][i] += from[0][i] }
+            continue
+        }
+        let l = from[0][i]
+        let r = from[1][i]
+        if a == 2 {
+            if b == 1 { into[0][i] += 0.5f32 * (l + r) } else { into[0][i] += l; into[1][i] += r }
+            continue
+        }
+        let h = 0.70710678118654752440f32
+        if a == 4 {
+            let sl = from[2][i]
+            let sr = from[3][i]
+            if b == 1 { into[0][i] += 0.25f32 * (l + r + sl + sr) }
+            else if b == 2 { into[0][i] += 0.5f32 * (l + sl); into[1][i] += 0.5f32 * (r + sr) }
+            else { into[0][i] += l; into[1][i] += r; into[4][i] += sl; into[5][i] += sr }
+            continue
+        }
+        let c = from[2][i]
+        let sl = from[4][i]
+        let sr = from[5][i]
+        if b == 1 { into[0][i] += h * (l + r) + c + 0.5f32 * (sl + sr) }
+        else if b == 2 { into[0][i] += l + h * (c + sl); into[1][i] += r + h * (c + sr) }
+        else { into[0][i] += l + h * c; into[1][i] += r + h * c; into[2][i] += sl; into[3][i] += sr }
+    }
+}
+fn audio_silence(channels: u64) -> Vec<Vec<f32>> {
+    let out: Vec<Vec<f32>> = []
+    for _ in 0..channels { out.push(Vec.filled(AUDIO_BLOCK, 0.0f32)) }
+    out
+}

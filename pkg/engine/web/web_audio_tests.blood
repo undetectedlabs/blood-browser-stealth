@@ -1,0 +1,43 @@
+namespace web
+
+priv fn audio_gives(mut rt: js.Runtime, code: str) -> str fails { js.Throw } {
+    let _ = win_eval(mut rt, "var R='pending'; (async()=>{$code})().then(x=>{R=String(x)},e=>{R=String(e)})")?
+    for _ in 0..20 { rt.run_jobs()? }
+    let v = win_eval(mut rt, "R")?
+    rt.to_text(v)?
+}
+
+// Expected sums: what Chrome 151.0.7922.34 gave for the same graphs, to the third decimal.
+test "offline graphs sound as in Chrome" {
+    let rt = js.Runtime.new()?
+    defer rt.close()
+    install_bindings(mut rt, false)
+    let _ = win_eval(mut rt, """
+        var sum = a => Array.from(a).reduce((s, x) => s + Math.abs(x), 0), tone = (c, type, hz) => { const o = c.createOscillator(); o.type = type; o.frequency.value = hz; o.start(); return o };
+        var play = async (n, ch, make) => { const c = new OfflineAudioContext(ch, n, 44100); make(c); const b = await c.startRendering(); return Array.from({ length: ch }, (_, i) => sum(b.getChannelData(i)).toFixed(3)).join() };
+        """)?
+    assert audio_gives(mut rt, "return play(4000,1,c=>tone(c,'sine',440).connect(c.destination))")? == "2549.468"
+    assert audio_gives(mut rt, "return play(4000,1,c=>tone(c,'square',440).connect(c.destination))")? == "3357.519"
+    assert audio_gives(mut rt, "return play(4000,1,c=>tone(c,'sawtooth',1000).connect(c.destination))")? == "1659.279"
+    assert audio_gives(mut rt, "return play(3000,1,c=>{const f=c.createBiquadFilter();f.type='highshelf';f.gain.value=6;f.frequency.value=900;tone(c,'sawtooth',500).connect(f).connect(c.destination)})")? == "1475.253"
+    assert audio_gives(mut rt, "return play(4410,1,c=>{const g=c.createGain();g.gain.setValueAtTime(0,0);g.gain.linearRampToValueAtTime(1,.05);g.gain.setTargetAtTime(0,.06,.01);tone(c,'sine',300).connect(g).connect(c.destination)})")? == "1258.044"
+    assert audio_gives(mut rt, "return play(2000,2,c=>{const p=c.createPanner();p.positionX.value=2;p.positionZ.value=1;tone(c,'sine',300).connect(p).connect(c.destination)})")? == "130.282,551.884"
+    assert audio_gives(mut rt, "return play(3000,1,c=>{const m=tone(c,'sine',20),g=c.createGain();g.gain.value=50;const o=tone(c,'sine',400);m.connect(g).connect(o.frequency);o.connect(c.destination)})")? == "1912.678"
+    assert audio_gives(mut rt, "return play(1000,1,c=>{const s=c.createBufferSource(),b=c.createBuffer(1,10,22050);b.getChannelData(0).set([0,1,2,3,4,5,6,7,8,9]);s.buffer=b;s.loop=true;s.start();s.connect(c.destination)})")? == "4500.000"
+}
+
+test "the compressor and analyser agree with Chrome to five digits, and rendering tells its end once" {
+    let rt = js.Runtime.new()?
+    defer rt.close()
+    install_bindings(mut rt, false)
+    assert audio_gives(mut rt, """
+        const c = new OfflineAudioContext(1, 5000, 44100), a = c.createAnalyser(), o = c.createOscillator(), k = c.createDynamicsCompressor(), told = [];
+        o.type = 'triangle'; o.frequency.value = 10000; k.threshold.value = -50; k.knee.value = 40; k.attack.value = 0;
+        o.connect(k); k.connect(a); k.connect(c.destination); o.start(0); c.oncomplete = e => told.push(e.renderedBuffer);
+        const silent = new Float32Array(a.frequencyBinCount); a.getFloatFrequencyData(silent);
+        const b = await c.startRendering(), t = new Float32Array(a.fftSize); a.getFloatTimeDomainData(t);
+        const near = (x, y) => Math.abs(x / y - 1) < 1e-5, sum = v => Array.from(v).reduce((s, x) => s + Math.abs(x), 0);
+        return [new Set(silent).size, silent[0], told.length, told[0] === b, c.state, near(sum(b.getChannelData(0).slice(4500)), 124.04347527516074), near(k.reduction, -20.538288116455078), near(sum(t), 502.5999283068122)];
+        """)? == "1,-Infinity,1,true,closed,true,true,true"
+    assert audio_gives(mut rt, "const a=new AudioContext();let went=false;a.resume().then(()=>went=true);await 0;return [a.state,a.sampleRate,a.currentTime,a.destination.maxChannelCount,went]")? == "suspended,48000,0,2,false"
+}

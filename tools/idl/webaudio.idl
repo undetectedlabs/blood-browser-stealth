@@ -1,31 +1,274 @@
-// Minimal deterministic offline PCM rendering. Real-time audio remains unsupported.
+// Web Audio. Offline contexts render for real; there is no sound device, so an AudioContext only keeps time.
 [Exposed=Window]
 interface AudioBuffer {
-  readonly attribute float sampleRate;
+  constructor(AudioBufferOptions options);
   readonly attribute long length;
   readonly attribute double duration;
-  readonly attribute long numberOfChannels;
-  Float32Array getChannelData(long channel);
-  undefined copyToChannel(Float32Array source, long channelNumber, optional long startInChannel = 0);
-};
-
-[Exposed=Window]
-interface AudioDestinationNode {};
-
-[Exposed=Window]
-interface AudioBufferSourceNode {
-  attribute AudioBuffer? buffer;
-  AudioDestinationNode connect(AudioDestinationNode destination);
-  undefined start(optional double when = 0, optional double offset = 0, optional double duration);
-};
-
-[Exposed=Window]
-interface OfflineAudioContext {
-  constructor(long numberOfChannels, long length, float sampleRate);
-  readonly attribute AudioDestinationNode destination;
-  readonly attribute long length;
   readonly attribute float sampleRate;
+  readonly attribute long numberOfChannels;
+  undefined copyFromChannel(Float32Array destination, long channelNumber, optional unsigned long bufferOffset = 0);
+  undefined copyToChannel(Float32Array source, long channelNumber, optional long startInChannel = 0);
+  Float32Array getChannelData(long channel);
+};
+dictionary AudioBufferOptions {
+  required unsigned long length;
+  required float sampleRate;
+  unsigned long numberOfChannels = 1;
+};
+
+[Exposed=Window]
+interface BaseAudioContext : EventTarget {
+  readonly attribute AudioNode destination;
+  readonly attribute double currentTime;
+  readonly attribute float sampleRate;
+  readonly attribute AudioListener listener;
+  readonly attribute DOMString state;
+  attribute EventHandler onstatechange;
+  AudioNode createAnalyser();
+  AudioNode createBiquadFilter();
   AudioBuffer createBuffer(long numberOfChannels, long length, float sampleRate);
-  AudioBufferSourceNode createBufferSource();
+  AudioNode createBufferSource();
+  AudioNode createChannelMerger(optional unsigned long numberOfInputs = 6);
+  AudioNode createChannelSplitter(optional unsigned long numberOfOutputs = 6);
+  AudioNode createConstantSource();
+  AudioNode createConvolver();
+  AudioNode createDelay(optional double maxDelayTime = 1.0);
+  AudioNode createDynamicsCompressor();
+  AudioNode createGain();
+  AudioNode createOscillator();
+  AudioNode createPanner();
+  PeriodicWave createPeriodicWave(sequence<float> real, sequence<float> imag, optional PeriodicWaveConstraints constraints = {});
+  AudioNode createScriptProcessor(optional unsigned long bufferSize = 0, optional unsigned long numberOfInputChannels = 2, optional unsigned long numberOfOutputChannels = 2);
+  AudioNode createStereoPanner();
+  AudioNode createWaveShaper();
+  Promise<AudioBuffer> decodeAudioData(ArrayBuffer audioData, optional any successCallback, optional any errorCallback);
+};
+dictionary PeriodicWaveConstraints {
+  boolean disableNormalization = false;
+};
+
+[Exposed=Window]
+interface AudioContext : BaseAudioContext {
+  constructor(optional AudioContextOptions contextOptions = {});
+  readonly attribute double baseLatency;
+  readonly attribute double outputLatency;
+  Promise<undefined> close();
+  AudioNode createMediaElementSource(HTMLMediaElement mediaElement);
+  object getOutputTimestamp();
+  Promise<undefined> resume();
+  Promise<undefined> suspend();
+};
+dictionary AudioContextOptions {
+  any latencyHint;
+  float sampleRate;
+};
+
+[Exposed=Window]
+interface OfflineAudioContext : BaseAudioContext {
+  constructor(OfflineAudioContextOptions contextOptions);
+  constructor(long numberOfChannels, long length, float sampleRate);
+  attribute EventHandler oncomplete;
+  readonly attribute long length;
   Promise<AudioBuffer> startRendering();
+};
+dictionary OfflineAudioContextOptions {
+  long numberOfChannels = 1;
+  required long length;
+  required float sampleRate;
+};
+[Exposed=Window]
+interface OfflineAudioCompletionEvent : Event {
+  constructor(DOMString type, OfflineAudioCompletionEventInit eventInitDict);
+  readonly attribute any renderedBuffer;
+};
+dictionary OfflineAudioCompletionEventInit : EventInit {
+  required any renderedBuffer;
+};
+
+[Exposed=Window]
+interface AudioNode : EventTarget {
+  AudioNode connect(AudioNode destination, optional unsigned long output = 0, optional unsigned long input = 0);
+  undefined connect(AudioParam destination, optional unsigned long output = 0);
+  undefined disconnect(any... target);
+  readonly attribute any context;
+  readonly attribute unsigned long numberOfInputs;
+  readonly attribute unsigned long numberOfOutputs;
+  attribute unsigned long channelCount;
+  attribute DOMString channelCountMode;
+  attribute DOMString channelInterpretation;
+};
+
+[Exposed=Window]
+interface AudioParam {
+  attribute float value;
+  attribute DOMString automationRate;
+  readonly attribute float defaultValue;
+  readonly attribute float minValue;
+  readonly attribute float maxValue;
+  AudioParam cancelAndHoldAtTime(double startTime);
+  AudioParam cancelScheduledValues(double startTime);
+  AudioParam exponentialRampToValueAtTime(float value, double time);
+  AudioParam linearRampToValueAtTime(float value, double time);
+  AudioParam setTargetAtTime(float target, double time, float timeConstant);
+  AudioParam setValueAtTime(float value, double time);
+  AudioParam setValueCurveAtTime(sequence<float> values, double time, double duration);
+};
+
+[Exposed=Window]
+interface AudioListener {
+  readonly attribute AudioParam positionX;
+  readonly attribute AudioParam positionY;
+  readonly attribute AudioParam positionZ;
+  readonly attribute AudioParam forwardX;
+  readonly attribute AudioParam forwardY;
+  readonly attribute AudioParam forwardZ;
+  readonly attribute AudioParam upX;
+  readonly attribute AudioParam upY;
+  readonly attribute AudioParam upZ;
+  undefined setPosition(float x, float y, float z);
+  undefined setOrientation(float x, float y, float z, float xUp, float yUp, float zUp);
+};
+
+[Exposed=Window]
+interface PeriodicWave {
+  constructor(BaseAudioContext context, optional any options);
+};
+
+[Exposed=Window]
+interface AudioDestinationNode : AudioNode {
+  readonly attribute unsigned long maxChannelCount;
+};
+
+[Exposed=Window]
+interface AudioScheduledSourceNode : AudioNode {
+  attribute EventHandler onended;
+  undefined start(optional double when = 0);
+  undefined stop(optional double when = 0);
+};
+
+[Exposed=Window]
+interface AudioBufferSourceNode : AudioScheduledSourceNode {
+  constructor(BaseAudioContext context, optional any options);
+  attribute AudioBuffer? buffer;
+  readonly attribute AudioParam playbackRate;
+  readonly attribute AudioParam detune;
+  attribute boolean loop;
+  attribute double loopStart;
+  attribute double loopEnd;
+  undefined start(optional double when = 0, optional double grainOffset = 0, optional double grainDuration);
+};
+
+[Exposed=Window]
+interface ConstantSourceNode : AudioScheduledSourceNode {
+  constructor(BaseAudioContext context, optional any options);
+  readonly attribute AudioParam offset;
+};
+
+[Exposed=Window]
+interface OscillatorNode : AudioScheduledSourceNode {
+  constructor(BaseAudioContext context, optional any options);
+  attribute DOMString type;
+  readonly attribute AudioParam frequency;
+  readonly attribute AudioParam detune;
+  undefined setPeriodicWave(PeriodicWave periodicWave);
+};
+
+[Exposed=Window]
+interface AnalyserNode : AudioNode {
+  constructor(BaseAudioContext context, optional any options);
+  attribute unsigned long fftSize;
+  readonly attribute unsigned long frequencyBinCount;
+  attribute double minDecibels;
+  attribute double maxDecibels;
+  attribute double smoothingTimeConstant;
+  undefined getByteFrequencyData(Uint8Array array);
+  undefined getByteTimeDomainData(Uint8Array array);
+  undefined getFloatFrequencyData(Float32Array array);
+  undefined getFloatTimeDomainData(Float32Array array);
+};
+
+[Exposed=Window]
+interface BiquadFilterNode : AudioNode {
+  constructor(BaseAudioContext context, optional any options);
+  attribute DOMString type;
+  readonly attribute AudioParam frequency;
+  readonly attribute AudioParam detune;
+  readonly attribute AudioParam Q;
+  readonly attribute AudioParam gain;
+  undefined getFrequencyResponse(Float32Array frequencyHz, Float32Array magResponse, Float32Array phaseResponse);
+};
+
+[Exposed=Window]
+interface ChannelMergerNode : AudioNode {
+  constructor(BaseAudioContext context, optional any options);
+};
+[Exposed=Window]
+interface ChannelSplitterNode : AudioNode {
+  constructor(BaseAudioContext context, optional any options);
+};
+[Exposed=Window]
+interface ConvolverNode : AudioNode {
+  constructor(BaseAudioContext context, optional any options);
+  attribute AudioBuffer? buffer;
+  attribute boolean normalize;
+};
+[Exposed=Window]
+interface DelayNode : AudioNode {
+  constructor(BaseAudioContext context, optional any options);
+  readonly attribute AudioParam delayTime;
+};
+[Exposed=Window]
+interface DynamicsCompressorNode : AudioNode {
+  constructor(BaseAudioContext context, optional any options);
+  readonly attribute AudioParam threshold;
+  readonly attribute AudioParam knee;
+  readonly attribute AudioParam ratio;
+  readonly attribute float reduction;
+  readonly attribute AudioParam attack;
+  readonly attribute AudioParam release;
+};
+[Exposed=Window]
+interface GainNode : AudioNode {
+  constructor(BaseAudioContext context, optional any options);
+  readonly attribute AudioParam gain;
+};
+[Exposed=Window]
+interface MediaElementAudioSourceNode : AudioNode {
+  readonly attribute any mediaElement;
+};
+[Exposed=Window]
+interface PannerNode : AudioNode {
+  constructor(BaseAudioContext context, optional any options);
+  attribute DOMString panningModel;
+  readonly attribute AudioParam positionX;
+  readonly attribute AudioParam positionY;
+  readonly attribute AudioParam positionZ;
+  readonly attribute AudioParam orientationX;
+  readonly attribute AudioParam orientationY;
+  readonly attribute AudioParam orientationZ;
+  attribute DOMString distanceModel;
+  attribute double refDistance;
+  attribute double maxDistance;
+  attribute double rolloffFactor;
+  attribute double coneInnerAngle;
+  attribute double coneOuterAngle;
+  attribute double coneOuterGain;
+  undefined setPosition(float x, float y, float z);
+  undefined setOrientation(float x, float y, float z);
+};
+[Exposed=Window]
+interface ScriptProcessorNode : AudioNode {
+  attribute EventHandler onaudioprocess;
+  readonly attribute long bufferSize;
+};
+[Exposed=Window]
+interface StereoPannerNode : AudioNode {
+  constructor(BaseAudioContext context, optional any options);
+  readonly attribute AudioParam pan;
+};
+[Exposed=Window]
+interface WaveShaperNode : AudioNode {
+  constructor(BaseAudioContext context, optional any options);
+  attribute Float32Array? curve;
+  attribute DOMString oversample;
 };

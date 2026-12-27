@@ -1,0 +1,394 @@
+/// Runs the graph of an OfflineAudioContext, block by block.
+namespace web
+
+/// What a node remembers from block to block.
+struct AudioWork {
+    node: Handle
+    channels: u64 = 1
+    out: Vec<Vec<f32>> = []
+    phase: f64 = 0.0
+    waves: WaveTables = WaveTables {}
+    squeeze: Compressor = Compressor {}
+    past: Vec<(f64, f64, f64, f64)> = []
+    line: Vec<Vec<f32>> = []
+    at: u64 = 0
+    samples: Vec<Vec<f32>> = []
+    rate: f64 = 0.0
+}
+
+/// The nodes that matter, sources first. A loop in the graph hears its own last block.
+priv fn audio_order(rt: js.Runtime, h: Handle, mut seen: Map<u32, bool>, mut out: Vec<Handle>) {
+    if seen.contains(h.ix) { return }
+    seen.insert(h.ix, true)
+    for e in rt.host.slots.audio_node.at[h.ix].inputs { audio_order(rt, e.from, mut seen, mut out) }
+    for p in rt.host.slots.audio_node.at[h.ix].params {
+        for e in rt.host.slots.audio_param.at[p.1.ix].inputs { audio_order(rt, e.from, mut seen, mut out) }
+    }
+    out.push(h)
+}
+
+priv fn work_of(work: Vec<AudioWork>, h: Handle) -> Option<u64> {
+    for i in 0..work.len() { if work[i].node == h { return .Some(i) } }
+    .None
+}
+
+/// What arrives at input `input`, mixed to the channels the node asks for.
+priv fn audio_input(rt: js.Runtime, work: Vec<AudioWork>, h: Handle, input: u32) -> Vec<Vec<f32>> {
+    let n: view AudioNode = rt.host.slots.audio_node.at[h.ix]
+    let most: u64 = 0
+    for e in n.inputs { if e.input == input && work_of(work, e.from) is .Some(i) { most = std.num.max(most, if rt.host.slots.audio_node.at[e.from.ix].kind is .Splitter { 1 } else { work[i].out.len() }) } }
+    if most == 0 { most = 1 }
+    let count = if n.mode == "max" { most } else if n.mode == "clamped-max" { std.num.min(most, n.count.to_u64()) } else { n.count.to_u64() }
+    let sum = audio_silence(count)
+    for e in n.inputs {
+        if e.input != input { continue }
+        let .Some(i) = work_of(work, e.from) else { continue }
+        if work[i].out.is_empty() { continue }
+        if rt.host.slots.audio_node.at[e.from.ix].kind is .Splitter {
+            if e.output.to_u64() < work[i].out.len() { let one: Vec<Vec<f32>> = [work[i].out[e.output].clone()]; audio_mix(mut sum, one, n.interpretation == "discrete") }
+        } else { audio_mix(mut sum, work[i].out, n.interpretation == "discrete") }
+    }
+    sum
+}
+
+/// One value for the block, or one for each frame.
+priv fn audio_values(rt: js.Runtime, work: Vec<AudioWork>, h: Handle, frame: u64, rate: f64) -> Vec<f32> {
+    let p: view AudioParam = rt.host.slots.audio_param.at[h.ix]
+    if p.events.is_empty() && p.inputs.is_empty() { return [p.value] }
+    let out: Vec<f32> = []
+    let steps = if p.block { 1 } else { AUDIO_BLOCK }
+    for i in 0..steps { out.push(param_at(p, (frame + i).to_f64() / rate)) }
+    if !p.inputs.is_empty() {
+        let sum = audio_silence(1)
+        for e in p.inputs { if work_of(work, e.from) is .Some(i) { audio_mix(mut sum, work[i].out, false) } }
+        for i in 0..out.len() { out[i] += sum[0][i] }
+    }
+    for i in 0..out.len() { out[i] = param_clamp(p, if out[i].is_finite() { out[i] } else { p.initial }) }
+    out
+}
+@inline
+priv fn val(v: Vec<f32>, i: u64) -> f32 { if v.len() == 1 { v[0] } else { v[i] } }
+
+priv fn audio_filter(kind: str, rate: f32, params: Vec<Vec<f32>>, i: u64) -> Biquad {
+    biquad(kind, rate, val(params[0], i).to_f64() * std.f64.pow(2.0, val(params[1], i).to_f64() / 1200.0), val(params[2], i).to_f64(), val(params[3], i).to_f64())
+}
+
+priv fn audio_step(mut rt: js.Runtime, mut work: Vec<AudioWork>, w: u64, frame: u64, rate: f32) {
+    let h = work[w].node
+    let kind = rt.host.slots.audio_node.at[h.ix].kind
+    let params: Vec<Vec<f32>> = []
+    for p in rt.host.slots.audio_node.at[h.ix].params { params.push(audio_values(rt, work, p.1, frame, rate.to_f64())) }
+    let source = if kind is .Buffer | .Constant | .Oscillator | .Merger { audio_silence(1) } else { audio_input(rt, work, h, 0) }
+    let out: Vec<Vec<f32>> = []
+    let n = rt.host.slots.audio_node.at[h.ix].clone()
+    // The frames in which a source sounds.
+    let first = std.f64.round(n.when * rate.to_f64())
+    let last = if n.until is .Some(u) { std.f64.round(u * rate.to_f64()) } else { std.f64.INFINITY }
+    match kind {
+        .Destination | .Splitter => out = move source
+        .Gain => {
+            out = move source
+            for ch in 0..out.len() { for i in 0..AUDIO_BLOCK { out[ch][i] = out[ch][i] * val(params[0], i) } }
+        }
+        .Constant => {
+            out = audio_silence(1)
+            for i in 0..AUDIO_BLOCK { let f = (frame + i).to_f64(); if n.started && f >= first && f < last { out[0][i] = val(params[0], i) } }
+        }
+        .Oscillator => {
+            out = audio_silence(1)
+            let size = work[w].waves.size.to_f64()
+            let steady = val(params[0], 0)
+            if params[0].len() == 1 && params[1].len() == 1 && params[1][0] == 0.0f32 && n.started && first <= frame.to_f64() && last >= (frame + AUDIO_BLOCK).to_f64()
+                && steady * size.to_f32() / rate >= 0.3f32 {
+                let block = std.mem.take(mut out[0])
+                work[w].phase = work[w].waves.block(work[w].phase, steady, mut block)
+                out[0] = move block
+                work[w].out = move out
+                return
+            }
+            for i in 0..AUDIO_BLOCK {
+                let f = (frame + i).to_f64()
+                if !n.started || f < first || f >= last { continue }
+                let detune = val(params[1], i)
+                let freq = val(params[0], i)
+                if detune != 0.0f32 { freq = freq * std.f64.pow(2.0, detune.to_f64() / 1200.0).to_f32() }
+                let top = rate / 2.0f32
+                freq = if freq > top { top } else if freq < -top { -top } else { freq }
+                out[0][i] = work[w].waves.sample(work[w].phase, freq)
+                let next = work[w].phase + (freq * (work[w].waves.size.to_f32() / rate)).to_f64()
+                work[w].phase = next - (next / size).floor() * size
+            }
+        }
+        .Buffer => {
+            let samples: view Vec<Vec<f32>> = work[w].samples
+            out = audio_silence(std.num.max(1, samples.len()))
+            if n.started && !samples.is_empty() {
+                let length = samples[0].len()
+                let step = work[w].rate / rate.to_f64() * params[0][0].to_f64() * std.f64.pow(2.0, params[1][0].to_f64() / 1200.0)
+                let plain = step == 1.0 && !n.loops
+                let from = if plain { std.f64.round(n.offset * work[w].rate) } else { n.offset * work[w].rate }
+                let span = if n.duration is .Some(d) { if plain { std.f64.round(d * work[w].rate) } else { d * work[w].rate } } else { std.f64.INFINITY }
+                let a = if n.loops && n.loop_end > n.loop_start && n.loop_start >= 0.0 { n.loop_start * work[w].rate } else { 0.0 }
+                let b = if n.loops && n.loop_end > n.loop_start && n.loop_start >= 0.0 { std.f64.min(n.loop_end * work[w].rate, length.to_f64()) } else { length.to_f64() }
+                for i in 0..AUDIO_BLOCK {
+                    let f = (frame + i).to_f64()
+                    if f < first || f >= last { continue }
+                    let gone = (f - first) * step
+                    if (if gone < 0.0 { 0.0 - gone } else { gone }) >= span { continue }
+                    let x = from + gone
+                    if n.loops && b > a && x >= b { x = a + (x - a) - ((x - a) / (b - a)).floor() * (b - a) }
+                    if x < 0.0 || x >= length.to_f64() { continue }
+                    let k = x.to_u64()
+                    let t = (x - k.to_f64()).to_f32()
+                    let next = if n.loops && (k + 1).to_f64() >= b { a.to_u64() } else { k + 1 }
+                    for ch in 0..samples.len() {
+                        let s = samples[ch][k]
+                        out[ch][i] = if t == 0.0f32 { s } else { s + (if next < length { samples[ch][next] - s } else { 0.0f32 - s }) * t }
+                    }
+                }
+            }
+        }
+        .Analyser => {
+            let mono = audio_silence(1)
+            audio_mix(mut mono, source, false)
+            let ring = std.mem.take(mut rt.host.slots.audio_node.at[h.ix].ring)
+            if ring.is_empty() { ring = Vec.filled(32768, 0.0f32) }
+            for i in 0..AUDIO_BLOCK { ring[(n.ring_at + i) % 32768] = mono[0][i] }
+            rt.host.slots.audio_node.at[h.ix].ring = move ring
+            rt.host.slots.audio_node.at[h.ix].ring_at = n.ring_at + AUDIO_BLOCK
+            out = move source
+        }
+        .Biquad => {
+            out = move source
+            while work[w].past.len() < out.len() { work[w].past.push((0.0, 0.0, 0.0, 0.0)) }
+            let steady = params.all({ p => p.len() == 1 })
+            let c = audio_filter(n.shape, rate, params, 0)
+            for i in 0..AUDIO_BLOCK {
+                if !steady && i > 0 { c = audio_filter(n.shape, rate, params, i) }
+                for ch in 0..out.len() {
+                    let (x1, x2, y1, y2) = work[w].past[ch]
+                    let x = out[ch][i].to_f64()
+                    let y = c.b0 * x + c.b1 * x1 + c.b2 * x2 - c.a1 * y1 - c.a2 * y2
+                    if !y.is_finite() { y = 0.0 }
+                    out[ch][i] = y.to_f32()
+                    work[w].past[ch] = (x, x1, y, y1)
+                }
+            }
+        }
+        .Compressor => {
+            out = work[w].squeeze.run(source, params[0][0], params[1][0], params[2][0], params[3][0], params[4][0])
+            rt.host.slots.audio_node.at[h.ix].reduction = work[w].squeeze.metering
+        }
+        .Merger => {
+            out = []
+            for k in 0..n.ins { let one = audio_input(rt, work, h, k); out.push(one[0].clone()) }
+        }
+        .Delay => {
+            let room = (n.longest * rate.to_f64()).to_u64() + 2 * AUDIO_BLOCK
+            while work[w].line.len() < source.len() { work[w].line.push(Vec.filled(room, 0.0f32)) }
+            out = audio_silence(source.len())
+            for i in 0..AUDIO_BLOCK {
+                for ch in 0..source.len() { work[w].line[ch][work[w].at] = source[ch][i] }
+                let back = std.f64.min(val(params[0], i).to_f64() * rate.to_f64(), (room - 2).to_f64())
+                let k = back.to_u64()
+                let t = (back - k.to_f64()).to_f32()
+                for ch in 0..source.len() {
+                    let a = work[w].line[ch][(work[w].at + room - k) % room]
+                    let b = work[w].line[ch][(work[w].at + room - k - 1) % room]
+                    out[ch][i] = a + (b - a) * t
+                }
+                work[w].at = (work[w].at + 1) % room
+            }
+        }
+        .Stereo => {
+            out = audio_silence(2)
+            for i in 0..AUDIO_BLOCK {
+                let pan = val(params[0], i).to_f64()
+                let l = source[0][i].to_f64()
+                if source.len() == 1 {
+                    let x = (pan + 1.0) / 2.0 * PI64 / 2.0
+                    out[0][i] = (l * std.f64.cos(x)).to_f32()
+                    out[1][i] = (l * std.f64.sin(x)).to_f32()
+                } else {
+                    let r = source[1][i].to_f64()
+                    let x = (if pan <= 0.0 { pan + 1.0 } else { pan }) * PI64 / 2.0
+                    if pan <= 0.0 { out[0][i] = (l + r * std.f64.cos(x)).to_f32(); out[1][i] = (r * std.f64.sin(x)).to_f32() }
+                    else { out[0][i] = (l * std.f64.cos(x)).to_f32(); out[1][i] = (r + l * std.f64.sin(x)).to_f32() }
+                }
+            }
+        }
+        .Panner => {
+            let at: Vec<f64> = params.map({ p => p[0].to_f64() })
+            let (left, right) = audio_place(rt, h, at)
+            let mono = audio_silence(1)
+            audio_mix(mut mono, source, false)
+            out = audio_silence(2)
+            for i in 0..AUDIO_BLOCK { out[0][i] = mono[0][i] * left; out[1][i] = mono[0][i] * right }
+        }
+        .Shaper => {
+            out = move source
+            let curve: view Vec<Vec<f32>> = work[w].samples
+            if !curve.is_empty() {
+                let top = (curve[0].len() - 1).to_f64()
+                for ch in 0..out.len() {
+                    for i in 0..AUDIO_BLOCK {
+                        let v = top * 0.5 * (out[ch][i].to_f64() + 1.0)
+                        let k = std.f64.max(0.0, std.f64.min(v, top)).to_u64()
+                        out[ch][i] = if v < 0.0 { curve[0][0] } else if v >= top { curve[0][curve[0].len() - 1] } else { curve[0][k] + (curve[0][k + 1] - curve[0][k]) * (v - k.to_f64()).to_f32() }
+                    }
+                }
+            }
+        }
+        .Convolver => {
+            // Directly, tap by tap: slow for long rooms, and bounded by the script's own time limit.
+            let room: view Vec<Vec<f32>> = work[w].samples
+            out = audio_silence(if room.is_empty() { 1 } else { std.num.max(source.len(), std.num.min(room.len(), 2)) })
+            if !room.is_empty() {
+                let taps = room[0].len()
+                while work[w].line.len() < source.len() { work[w].line.push(Vec.filled(taps, 0.0f32)) }
+                for i in 0..AUDIO_BLOCK {
+                    for ch in 0..source.len() { work[w].line[ch][work[w].at] = source[ch][i] }
+                    for ch in 0..out.len() {
+                        let past: view Vec<f32> = work[w].line[std.num.min(ch, source.len() - 1)]
+                        let taps_of: view Vec<f32> = room[std.num.min(ch, room.len() - 1)]
+                        let sum = 0.0
+                        for k in 0..taps { sum += past[(work[w].at + taps - k) % taps].to_f64() * taps_of[k].to_f64() }
+                        out[ch][i] = (sum * work[w].rate).to_f32()
+                    }
+                    work[w].at = (work[w].at + 1) % taps
+                }
+            }
+        }
+        .Silent => out = audio_silence(1)
+    }
+    work[w].out = move out
+}
+
+/// Loudness left and right of a source in space: distance, its cone, and equal power between the ears.
+priv fn audio_place(rt: js.Runtime, h: Handle, at: Vec<f64>) -> (f32, f32) {
+    let n: view AudioNode = rt.host.slots.audio_node.at[h.ix]
+    let l = rt.host.slots.base_audio_context.at[n.context.ix].listener
+    let e: Vec<f64> = [0.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0]
+    if l.is_some() { for i in 0u64..9u64 { e[i] = rt.host.slots.audio_param.at[rt.host.slots.audio_listener.at[l.ix].params[i].1.ix].value.to_f64() } }
+    let v: [f64; 3] = [at[0] - e[0], at[1] - e[1], at[2] - e[2]]
+    let d = std.f64.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+    let near = n.near
+    let far = std.f64.max(n.far, near)
+    let gain = match n.distance {
+        "linear" => if far > near { 1.0 - n.rolloff * (std.f64.max(near, std.f64.min(d, far)) - near) / (far - near) } else { 1.0 - n.rolloff }
+        "exponential" => if near > 0.0 { std.f64.pow(std.f64.max(d, near) / near, 0.0 - n.rolloff) } else { 0.0 }
+        _ => if near > 0.0 { near / (near + n.rolloff * (std.f64.max(d, near) - near)) } else { 0.0 }
+    }
+    if d == 0.0 { let g = (gain * std.f64.sqrt(0.5)).to_f32(); return (g, g) }
+    let o = std.f64.sqrt(at[3] * at[3] + at[4] * at[4] + at[5] * at[5])
+    if o > 0.0 && (n.inner < 360.0 || n.outer < 360.0) {
+        let c = (0.0 - (v[0] * at[3] + v[1] * at[4] + v[2] * at[5])) / (d * o)
+        let angle = js.num.acos(std.f64.max(-1.0, std.f64.min(1.0, c))) * 180.0 / PI64
+        let inner = n.inner / 2.0
+        let outer = n.outer / 2.0
+        if angle >= outer { gain = gain * n.outer_gain }
+        else if angle > inner { gain = gain * (1.0 + (n.outer_gain - 1.0) * (angle - inner) / (outer - inner)) }
+    }
+    // Right is forward × up. The angle in the plane of the ears, folded from behind to the front.
+    let r: [f64; 3] = [e[4] * e[8] - e[5] * e[7], e[5] * e[6] - e[3] * e[8], e[3] * e[7] - e[4] * e[6]]
+    let rl = std.f64.sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2])
+    let side = if rl > 0.0 { std.f64.max(-1.0, std.f64.min(1.0, (v[0] * r[0] + v[1] * r[1] + v[2] * r[2]) / (d * rl))) } else { 0.0 }
+    let x = (js.num.asin(side) * 180.0 / PI64 + 90.0) / 180.0 * PI64 / 2.0
+    ((gain * std.f64.cos(x)).to_f32(), (gain * std.f64.sin(x)).to_f32())
+}
+
+priv fn render_audio(mut rt: js.Runtime, this: Handle) -> Handle fails { js.Throw } {
+    let c = rt.host.slots.base_audio_context.at[this.ix].clone()
+    let rate = c.sample_rate
+    let result = BaseAudioContext_create_buffer(mut rt, c.channels.to_i32(), c.length.to_i32(), rate)?
+    let end = BaseAudioContext_destination(mut rt, this)
+    let order: Vec<Handle> = []
+    let seen: Map<u32, bool> = Map.new()
+    audio_order(rt, end, mut seen, mut order)
+    for l in c.live { if rt.host.slots.audio_node.at[l.0.ix].kind is .Analyser { audio_order(rt, l.0, mut seen, mut order) } }
+    let work: Vec<AudioWork> = []
+    for h in order {
+        let n: view AudioNode = rt.host.slots.audio_node.at[h.ix]
+        let w = AudioWork { node: h }
+        match n.kind {
+            .Oscillator => {
+                let half: u64 = if rate <= 24000.0f32 { 1024 } else if rate <= 88200.0f32 { 2048 } else { 8192 }
+                w.waves = if n.wave.is_some() {
+                    let p: view PeriodicWave = rt.host.slots.periodic_wave.at[n.wave.ix]
+                    WaveTables.new(rate, p.real, p.imag, p.normalize)
+                } else { WaveTables.new(rate, Vec.filled(half, 0.0f32), basic_wave(n.shape, half), true) }
+            }
+            .Compressor => w.squeeze = Compressor.new(rate)
+            .Buffer => {
+                for v in n.acquired { w.samples.push(rt.float32_read(v)) }
+                if n.buffer.is_some() { w.rate = rt.host.slots.audio_buffer.at[n.buffer.ix].sample_rate.to_f64() }
+            }
+            .Shaper => if n.data.is_object() { w.samples.push(rt.float32_read(n.data)) }
+            .Convolver => if n.buffer.is_some() {
+                for v in rt.host.slots.audio_buffer.at[n.buffer.ix].views { w.samples.push(rt.float32_read(v)) }
+                w.rate = 1.0
+                if n.normalize && !w.samples.is_empty() {
+                    let power = 0.0
+                    for s in w.samples { for x in s { power += x.to_f64() * x.to_f64() } }
+                    power = std.f64.max(std.f64.sqrt(power / (w.samples.len() * w.samples[0].len()).to_f64()), 0.000125)
+                    w.rate = 1.0 / power * 0.00125 * 44100.0 / rt.host.slots.audio_buffer.at[n.buffer.ix].sample_rate.to_f64()
+                }
+            }
+            _ => {}
+        }
+        work.push(move w)
+    }
+    let views = rt.host.slots.audio_buffer.at[result.ix].views.clone()
+    let frame: u64 = 0
+    while frame < c.length.to_u64() {
+        rt.poll()?
+        for w in 0..work.len() { audio_step(mut rt, mut work, w, frame, rate) }
+        if work_of(work, end) is .Some(i) {
+            for ch in 0..views.len() { if ch < work[i].out.len() { rt.float32_write(views[ch], frame, work[i].out[ch]) } }
+        }
+        frame += AUDIO_BLOCK
+    }
+    rt.host.slots.base_audio_context.at[this.ix].played = frame.to_f64() / rate.to_f64()
+    result
+}
+
+pub fn OfflineAudioContext_start_rendering(mut rt: js.Runtime, this: Handle) -> js.Value {
+    let p = rt.new_promise()
+    if rt.host.slots.base_audio_context.at[this.ix].rendered {
+        let e = dom_error(mut rt, "InvalidStateError", "cannot call startRendering more than once")
+        rt.reject(p, e.v)
+        return p
+    }
+    rt.host.slots.base_audio_context.at[this.ix].rendered = true
+    let target = wrap_base_audio_context(mut rt, this)
+    let root = rt.root(target)
+    defer rt.unroot(root)
+    let made = try render_audio(mut rt, this)
+    let live = std.mem.take(mut rt.host.slots.base_audio_context.at[this.ix].live)
+    let length = rt.host.slots.base_audio_context.at[this.ix].length.to_f64() / rt.host.slots.base_audio_context.at[this.ix].sample_rate.to_f64()
+    audio_state(mut rt, this, "running")
+    for pair in live {
+        rt.host.slots.audio_node.at[pair.0.ix].acquired.clear()
+        if audio_end(rt, pair.0) is .Some(end) && end <= length { win_job(mut rt, 34, [pair.1, js.Value.num(end)], 0) }
+    }
+    match made {
+        .Ok(out) => { let v = wrap_audio_buffer(mut rt, out); win_job(mut rt, 33, [target, p, v], 0) }
+        .Err(e) => rt.reject(p, e.v)
+    }
+    p
+}
+/// The event first and the promise after it, as Chrome does.
+priv fn audio_done(mut rt: js.Runtime, target: js.Value, p: js.Value, buffer: js.Value) {
+    let this = unwrap(rt, target)
+    audio_state(mut rt, Handle { ix: this.ix }, "closed")
+    let h = OfflineAudioCompletionEvent_new(mut rt, "complete", OfflineAudioCompletionEventInit { base: EventInit {}, rendered_buffer: buffer })
+    let _ = dispatch_event(mut rt, this, h, true)
+    rt.resolve(p, buffer)
+}
+pub fn OfflineAudioCompletionEvent_new(mut rt: js.Runtime, name: str, init: OfflineAudioCompletionEventInit) -> Handle {
+    let h = new_event(mut rt, CLS_OFFLINE_AUDIO_COMPLETION_EVENT, name, init.base)
+    let o = event_data(mut rt, h)
+    init.fill(mut rt, o)
+    h
+}
+pub fn OfflineAudioCompletionEvent_rendered_buffer(mut rt: js.Runtime, this: Handle) -> js.Value { field_or(mut rt, this, "renderedBuffer", js.NULL) }

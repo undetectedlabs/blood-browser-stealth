@@ -21,10 +21,14 @@ priv fn floats(v: [f32;4]) -> Reply { .Floats([v[0],v[1],v[2],v[3]]) }
 priv fn parameter(mut g: Context, k: u32) -> Reply {
     let s = g.state
     match k {
-        0x1f00 | 0x9245 => .Text("Blood Browser")
-        0x1f01 | 0x9246 => .Text("Blood software rasterizer")
-        0x1f02 => .Text(if g.settings.two { "WebGL 2.0 (Blood Browser)" } else { "WebGL 1.0 (Blood Browser)" })
-        0x8b8c => .Text(if g.settings.two { "WebGL GLSL ES 3.00 (Blood)" } else { "WebGL GLSL ES 1.0 (Blood)" })
+        // Chrome's fixed strings. The unmasked pair is what it says on a Linux desktop without a GPU, since this rasterizer
+        // runs on the CPU too.
+        0x1f00 => .Text("WebKit")
+        0x1f01 => .Text("WebKit WebGL")
+        0x9245 => .Text("Google Inc. (Mesa)")
+        0x9246 => .Text("ANGLE (Mesa, llvmpipe (LLVM 20.1.2, 256 bits), OpenGL 4.5)")
+        0x1f02 => .Text(if g.settings.two { "WebGL 2.0 (OpenGL ES 3.0 Chromium)" } else { "WebGL 1.0 (OpenGL ES 2.0 Chromium)" })
+        0x8b8c => .Text(if g.settings.two { "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)" } else { "WebGL GLSL ES 1.0 (OpenGL ES GLSL ES 1.0 Chromium)" })
         0x0d33 | 0x84e8 => .Int(4096)
         0x851c => .Int(2048)
         0x0d3a => .Ints([16384,16384])

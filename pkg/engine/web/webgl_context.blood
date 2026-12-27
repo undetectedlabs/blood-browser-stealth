@@ -62,7 +62,7 @@ priv fn gl_report(mut rt: js.Runtime, settings: webgl.Attributes) -> js.Value {
 priv fn gl_names(mut rt: js.Runtime) {
     let m = rt.add_mod(js.NativeMod { f:gl_dispatch })
     rt.host.bindings.singletons.insert(64999,js.Value.int(m.to_i32()))
-    for id in 9u32..11 {
+    for id in 0u32..GL_TYPES.len.to_u32() {
         let name = GL_TYPES[id]
         let key = rt.key(name)
         let get = rt.new_native(m,1100+id,"get $name",0)
@@ -92,8 +92,8 @@ priv fn gl_prototype(mut rt: js.Runtime, id: u32) -> js.Value {
     rt.set_tag(p,name)
     let ctor = rt.new_ctor(m,1000,name,0,p)
     let _ = rt.root(ctor)
-    if id < 9 || id > 10 { rt.define_global(name,ctor) }
-    else { rt.host.bindings.singletons.insert(65100+id.to_u16(),ctor) }
+    rt.define_global(name,ctor)
+    rt.host.bindings.singletons.insert(65100+id.to_u16(),ctor)
     rt.host.bindings.singletons.insert(key,p)
     if id == 9 || id == 10 {
         for j in 0..GL_CONSTANT_NAMES.len() {

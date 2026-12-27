@@ -1176,13 +1176,16 @@ pub fn Ctx.float_box(mut c: Ctx, b: u32, k: Cont) {
 
 /// How a block-level child sits across its containing block: its `justify-self`, or the parent's `justify-items`.
 @inline
-priv fn Ctx.across(c: Ctx, p: u32, b: u32) -> css.Align {
+priv fn Ctx.across(c: Ctx, p: u32, b: u32, overflow: bool = false) -> css.Align {
     // An anonymous block around inline content isn't a box that a page can place.
     if c.has(b,W_ANON) { return .Normal }
     let a = c.st(b).justify_self
     // Only the parent's items: an inline element in between isn't their container.
-    if a is .Auto { a = if c.t.boxes[b].parent == p { c.st(p).justify_items } else { .Normal } }
-    a
+    if a is .Auto {
+        if c.t.boxes[b].parent != p { return .Normal }
+        return if overflow && c.st(p).justify_items_safe { .Start } else { c.st(p).justify_items }
+    }
+    if overflow && c.st(b).justify_self_safe { .Start } else { a }
 }
 
 /// Whether that is anything but filling it. Such a block is no wider than its contents want.
@@ -1193,7 +1196,7 @@ priv fn Ctx.placed(c: Ctx, p: u32, b: u32) -> bool {
 
 /// The part of the `free` width left of a placed block.
 priv fn Ctx.self_shift(c: Ctx, p: u32, b: u32, free: f32) -> f32 {
-    match c.self_edge(p, b, c.across(p, b)) {
+    match c.self_edge(p, b, c.across(p, b, free < 0.0)) {
         0 => 0.0
         1 => half(free)
         _ => free

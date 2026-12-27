@@ -20,3 +20,24 @@ test "opposing auto margins center a tall positioned box but overflow at inline 
         assert b.margin.l + b.margin.r == -40.0
     }
 }
+
+test "safe block justification falls back to the container start only on overflow" {
+    let d = dom.Document.new()
+    let parent = d.create_element("div")
+    let child = d.create_element("div")
+    d.append(d.root,parent)
+    d.append(parent,child)
+    let e = css.Engine.new(css.Media {})
+    let db = fonts.FontDb.new()
+    for dir in ["ltr","rtl"] {
+        d.set_attr(parent,base.atom.STYLE,"width:80px;direction:$dir;justify-items:safe end")
+        let start = if dir == "rtl" { -40.0f32 } else { 0.0f32 }
+        for sample in [("width:120px;justify-self:safe center",start),("width:120px",start),
+                       ("width:120px;justify-self:unsafe center",-20.0),("width:120px;justify-self:center",-20.0),
+                       ("width:40px;justify-self:safe center",20.0)] {
+            d.set_attr(child,base.atom.STYLE,"direction:ltr;${sample.0}")
+            let t = run(d,e.style_all(mut d),mut db,Map.new(),Options { viewport:base.Size { w:300.0,h:100.0 } })
+            assert rect(t,child.ix).x - rect(t,parent.ix).x == sample.1
+        }
+    }
+}

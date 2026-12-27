@@ -377,6 +377,8 @@ pub struct ComputedStyle {
     pub align_self: Align
     pub justify_items: Align
     pub justify_self: Align
+    pub justify_items_safe: bool = false
+    pub justify_self_safe: bool = false
     pub row_gap: Dim
     pub column_gap: Dim
     pub grid: Option<std.Box<GridStyle>>

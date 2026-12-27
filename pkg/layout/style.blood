@@ -53,6 +53,8 @@ pub struct LStyle {
     pub align_self: css.Align = .Auto
     pub justify_items: css.Align = .Normal
     pub justify_self: css.Align = .Auto
+    pub justify_items_safe: bool = false
+    pub justify_self_safe: bool = false
     pub row_gap: css.Dim = .Auto
     pub column_gap: css.Dim = .Auto
     pub column: (css.GridLine, css.GridLine) = auto_lines()
@@ -438,6 +440,7 @@ pub fn Ctx.style_of(mut c: Ctx, s: css.Styles, i: u32) -> u32 {
         basis: p.flex_basis, order: p.order
         justify_content: p.justify_content, align_content: p.align_content, align_items: p.align_items
         align_self: p.align_self, justify_items: p.justify_items, justify_self: p.justify_self
+        justify_items_safe: p.justify_items_safe, justify_self_safe: p.justify_self_safe
         row_gap: p.row_gap, column_gap: p.column_gap, column: p.grid_column, row: p.grid_row
         column_count: p.column_count, column_width: p.column_width, column_rule: side_width(p.column_rule,c.scale), span_all: p.column_span_all
         // A size container is measured without its contents, or queries about its size would chase each other.

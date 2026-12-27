@@ -318,8 +318,8 @@ priv fn apply_box_value(mut st: Styles, mut b: ComputedStyle, p: u16, v: Val, cc
         prop.ALIGN_CONTENT => b.align_content = alignment(v)
         prop.ALIGN_ITEMS => b.align_items = alignment(v)
         prop.ALIGN_SELF => b.align_self = alignment(v)
-        prop.JUSTIFY_ITEMS => b.justify_items = alignment(v)
-        prop.JUSTIFY_SELF => b.justify_self = alignment(v)
+        prop.JUSTIFY_ITEMS => { b.justify_items = alignment(v); b.justify_items_safe = k == kw.SAFE }
+        prop.JUSTIFY_SELF => { b.justify_self = alignment(v); b.justify_self_safe = k == kw.SAFE }
         prop.ROW_GAP => b.row_gap = dimension(mut st, v)
         prop.COLUMN_GAP => b.column_gap = dimension(mut st, v)
         prop.COLUMN_COUNT => b.column_count = std.num.max(x, 0.0).to_u32()

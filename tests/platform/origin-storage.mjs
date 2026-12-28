@@ -41,6 +41,16 @@ async function savedValues(key, value) {
   return [record, hit ? await hit.text() : null];
 }
 
+async function deleteSavedValues() {
+  await new Promise((resolve, reject) => {
+    const request = indexedDB.deleteDatabase('records');
+    request.onerror = request.onblocked = reject;
+    request.onsuccess = resolve;
+  });
+  const removed = await caches.delete('records');
+  return [removed, await caches.delete('records')];
+}
+
 try {
   const a = await fixture(), b = await fixture();
   await withPage(a, async ({send, page, event, log}) => {
@@ -90,10 +100,19 @@ try {
     assert.equal(await permission(), initial);
     await evaluate(`localStorage.clear(); sessionStorage.clear(); document.cookie = 'sample=; Path=/; Max-Age=0'`);
     assert.deepEqual(await state(), [null, null, '']);
+    assert.deepEqual(await evaluate(`(${deleteSavedValues})()`), [true, false]);
     await visit(b);
     assert.deepEqual(await state(), ['two', 'two', '']);
     assert.deepEqual(await saved(), ['two', 'two']);
     assert.equal(await permission(), initial);
+    await visit(a);
+    assert.deepEqual(await state(), [null, null, '']);
+    assert.deepEqual(await saved(), [null, null]);
+    assert.deepEqual(await saved('three'), ['three', 'three']);
+    await visit(b);
+    assert.deepEqual(await saved(), ['two', 'two']);
+    await visit(a);
+    assert.deepEqual(await saved(), ['three', 'three']);
     console.log('Origin storage, host cookies, clearing and permission reset OK');
   });
 } finally {

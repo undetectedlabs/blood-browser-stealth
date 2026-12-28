@@ -21,3 +21,14 @@ test "polling for the body cannot starve the script blocking the parser" {
     assert p.host.view.scripts.blocking == NO_SLOT
     assert p.host.doc.find(dom.PAGE, base.atom.BODY).is_some()
 }
+
+test "timers: past five nested levels a timeout and an interval wait at least 4 ms, as in Chrome" {
+    let p = Page.open(net.Handle.offline()?, PageOptions { scripts: true, visuals: false })
+    defer p.close()
+    let _ = p.set_content("<p>x", "http://127.0.0.1:8080/t")
+    // The 7th timeout of a chain and the 7th run of an interval are the first that nest past five levels.
+    let chain = p.evaluate("new Promise(r => { const d = []; let last = performance.now(); (function f() { setTimeout(() => { const t = performance.now(); d.push(t - last); last = t; if (d.length < 10) f(); else r(d.slice(6).every(x => x >= 3.9)) }, 0) })() })")?
+    assert chain == "true"
+    let interval = p.evaluate("new Promise(r => { const d = []; let last = performance.now(); const h = setInterval(() => { const t = performance.now(); d.push(t - last); last = t; if (d.length == 10) { clearInterval(h); r(d.slice(6).every(x => x >= 3.9)) } }, 0) })")?
+    assert interval == "true"
+}

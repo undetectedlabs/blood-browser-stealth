@@ -1,7 +1,8 @@
 /// The JS function and arguments of a timer stay rooted across tasks.
 namespace web
 
-pub struct Timer { pub cause: Cause = Cause {}, pub ours: bool = false, pub timeout: u64 = std.u64.MAX, pub fn_root: js.Root, pub args: Vec<js.Root>, pub repeat: bool, pub kind: Callback }
+/// `level`: the HTML timer nesting level of the task it runs in next.
+pub struct Timer { pub cause: Cause = Cause {}, pub ours: bool = false, pub timeout: u64 = std.u64.MAX, pub fn_root: js.Root, pub args: Vec<js.Root>, pub repeat: bool, pub kind: Callback, pub level: u32 = 0 }
 priv fn install_loop(mut rt: js.Runtime, doc: js.Value) {
     let m = rt.add_mod(js.NativeMod { f: loop_call })
     let g = rt.global()
@@ -48,6 +49,9 @@ priv fn loop_native(mut rt: js.Runtime, id: u32, a: js.Args) -> js.Value fails {
         f = rt.str(text)
     }
     let delay = if kind is .Timer && a.argc > 1 { rt.to_number(rt.arg(a, 1))?.to_u32() } else { 0 }
+    // A timer set in a timer's task nests one level deeper. Past five levels it waits at least 4 ms.
+    let nesting = rt.host.scheduler.timer_level
+    if nesting > 5 && delay < 4 { delay = 4 }
     let args: Vec<js.Root> = []
     if kind is .Timer && a.argc > 2 {
         for i in 2..a.argc { args.push(rt.root(rt.arg(a, i))) }
@@ -56,7 +60,7 @@ priv fn loop_native(mut rt: js.Runtime, id: u32, a: js.Args) -> js.Value fails {
     rt.host.scheduler.next = rt.host.scheduler.next.wrapping_add(1)
     let handle = rt.host.scheduler.next
     let repeat = id == 2
-    rt.host.view.scripts.callbacks.insert(handle, Timer { cause: rt.host.cause, fn_root, args, repeat, kind })
+    rt.host.view.scripts.callbacks.insert(handle, Timer { cause: rt.host.cause, fn_root, args, repeat, kind, level: nesting + 1 })
     rt.host.schedule(kind, handle, delay, repeat)
     js.Value.num(handle.to_f64())
 }
@@ -83,10 +87,15 @@ priv fn timer_call(mut rt: js.Runtime, kind: Callback, handle: u32, stamp: f64) 
     defer { rt.host.cause = previous }
     rt.host.cause = rt.host.live_cause(t.cause)
     let timeout = t.timeout
+    let level = t.level
+    let outer = rt.host.scheduler.timer_level
+    defer { rt.host.scheduler.timer_level = outer }
+    if kind is .Timer { rt.host.scheduler.timer_level = level }
     let f = rt.rooted(t.fn_root)
     let args: Vec<js.Value> = []
     for arg in t.args { args.push(rt.rooted(arg)) }
     if !t.repeat { release_timer(mut rt, handle) }
+    else if rt.host.view.scripts.callbacks.index_of_opt(handle) is .Some(i) { rt.host.view.scripts.callbacks.with_value_mut(i, { mut x => x.level = level + 1 }) }
     // While a client keeps scripts off, intervals go on without being called, and a timeout is lost.
     // Those of a client's own world still run.
     if rt.host.tools.scripts_off && (!rt.worlds || !rt.is_callable(f) || js.target_realm(mut rt, f)? == 0) { return }
@@ -153,6 +162,9 @@ pub fn document_write(mut rt: js.Runtime, text: str) fails { js.Throw } {
         step = rt.host.view.parser[0].run(mut rt.host.doc)
     }
 }
+
+/// The nesting level of the task that timer `handle` runs in next.
+priv fn timer_level(h: Host, handle: u32) -> u32 { if h.view.scripts.callbacks.get_view(handle) is .Some(t) { t.level } else { 0 } }
 
 /// Set by a script of the page, not by the browser for something it does.
 priv fn page_timer(h: Host, handle: u32) -> bool {

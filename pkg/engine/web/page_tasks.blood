@@ -58,6 +58,8 @@ pub struct Scheduler {
     priv frames: Map<u32,(u64,u64)> = Map.new()
     priv checking: bool = false
     priv turn: u64 = 0
+    /// The HTML timer nesting level of the timer task running now; 0 outside timer tasks.
+    priv timer_level: u32 = 0
     /// Next refresh deadline for the document currently dispatching a frame.
     priv frame_doc: u32 = 0
     priv frame_due: u64 = 0
@@ -362,6 +364,8 @@ priv fn next_task(mut p: Page, until: u64) -> u64 {
         return 0
     }
     if a.interval > 0 {
+        // The next run of an interval nests one level deeper than this one. Past five it waits at least 4 ms.
+        if kind is .Timer && a.interval < 4_000_000 && timer_level(p.host, handle) > 5 { a.interval = 4_000_000 }
         a.at = t + a.interval
         a.rank = 0
         p.host.scheduler.alarms.push(move a)

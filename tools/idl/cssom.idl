@@ -118,7 +118,7 @@ interface CSSRule {
 [Exposed=Window]
 interface CSSStyleRule : CSSGroupingRule {
   attribute CSSOMString selectorText;
-  [SameObject, PutForwards=cssText] readonly attribute CSSStyleProperties style;
+  [SameObject, PutForwards=cssText] readonly attribute CSSStyleDeclaration style;
 };
 
 [Exposed=Window]
@@ -184,10 +184,6 @@ interface CSSStyleDeclaration {
   [CEReactions] undefined setProperty(CSSOMString property, [LegacyNullToEmptyString] CSSOMString value, optional [LegacyNullToEmptyString] CSSOMString priority = "");
   [CEReactions] CSSOMString removeProperty(CSSOMString property);
   readonly attribute CSSRule? parentRule;
-};
-
-[Exposed=Window]
-interface CSSStyleProperties : CSSStyleDeclaration {
   [CEReactions] attribute [LegacyNullToEmptyString] CSSOMString cssFloat;
   // Every property under its script name and its CSS name, as Chrome has them: own properties of the object.
   getter CSSOMString (CSSOMString name);
@@ -195,7 +191,7 @@ interface CSSStyleProperties : CSSStyleDeclaration {
 };
 
 interface mixin ElementCSSInlineStyle {
-  [SameObject, PutForwards=cssText] readonly attribute CSSStyleProperties style;
+  [SameObject, PutForwards=cssText] readonly attribute CSSStyleDeclaration style;
 };
 
 HTMLElement includes ElementCSSInlineStyle;
@@ -204,7 +200,7 @@ SVGElement includes ElementCSSInlineStyle;
 MathMLElement includes ElementCSSInlineStyle;
 
 partial interface Window {
-  [NewObject] CSSStyleProperties getComputedStyle(Element elt, optional CSSOMString? pseudoElt);
+  [NewObject] CSSStyleDeclaration getComputedStyle(Element elt, optional CSSOMString? pseudoElt);
 };
 
 [Exposed=(Window, Worker, PaintWorklet, LayoutWorklet)]
@@ -614,7 +610,7 @@ partial interface CSSRule {
 [Exposed=Window]
 interface CSSKeyframeRule : CSSRule {
   attribute CSSOMString keyText;
-  [SameObject, PutForwards=cssText] readonly attribute CSSStyleProperties style;
+  [SameObject, PutForwards=cssText] readonly attribute CSSStyleDeclaration style;
 };
 
 [Exposed=Window]
@@ -734,5 +730,5 @@ dictionary HighlightsFromPointOptions {
 
 [Exposed=Window]
 interface CSSNestedDeclarations : CSSRule {
-  [SameObject, PutForwards=cssText] readonly attribute CSSStyleProperties style;
+  [SameObject, PutForwards=cssText] readonly attribute CSSStyleDeclaration style;
 };

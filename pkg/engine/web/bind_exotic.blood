@@ -29,7 +29,7 @@ priv fn handle_property(mut rt: js.Runtime, op: u32, o: u32, key: js.Key, v: js.
         rt.ret = js.TRUE
         return true
     }
-    if c == web.CLS_CSS_STYLE_PROPERTIES && web.style_exotic(mut rt, op, r.ix, key, v)? { return true }
+    if c == web.CLS_CSS_STYLE_DECLARATION && web.style_exotic(mut rt, op, r.ix, key, v)? { return true }
     let flags = web.IFACES[c].flags
     let indexed = flags & web.INDEXED != 0
     let named = flags & web.NAMED != 0
@@ -75,7 +75,7 @@ priv fn handle_property(mut rt: js.Runtime, op: u32, o: u32, key: js.Key, v: js.
         if !ix && web.has_named_delete(c) {
             web.named_delete(mut rt, c, r.ix, name)?
             rt.ret = js.TRUE
-        } else { rt.ret = js.Value.bool(!ix && (c == web.CLS_CSS_STYLE_PROPERTIES || c == web.CLS_CSS_STYLE_DECLARATION)) } // Chrome lets a style's names be deleted, without effect.
+        } else { rt.ret = js.Value.bool(!ix && c == web.CLS_CSS_STYLE_DECLARATION) } // Chrome lets a style's names be deleted, without effect.
         return true
     }
     let attrs = js.CONFIGURABLE

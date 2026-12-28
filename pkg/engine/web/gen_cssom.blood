@@ -234,13 +234,13 @@ pub fn call_cssom(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
                 let r = web.CSSStyleDeclaration_parent_rule(mut rt, this)
                 rt.ret = web.wrap_css_rule(mut rt, r)
             }
-            // CSSStyleProperties.cssFloat
-            147 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_CSS_STYLE_PROPERTIES, web.CLS_CSS_STYLE_PROPERTIES)?
-                let r = web.CSSStyleProperties_css_float(mut rt, this)
+            // CSSStyleDeclaration.cssFloat
+            119 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_CSS_STYLE_DECLARATION, web.CLS_CSS_STYLE_DECLARATION_END)?
+                let r = web.CSSStyleDeclaration_css_float(mut rt, this)
                 rt.ret = web.bind.text(mut rt, r)
             }
-            148 => cssom_148(mut rt, a)?
+            120 => cssom_120(mut rt, a)?
             // CaretPosition.offsetNode
             149 => {
                 let this = web.bind.this_slot(mut rt, a, web.CLS_CARET_POSITION, web.CLS_CARET_POSITION)?
@@ -1313,15 +1313,15 @@ priv fn cssom_116(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     rt.ret = web.bind.text(mut rt, r)
 }
 
-/// set CSSStyleProperties.cssFloat
+/// set CSSStyleDeclaration.cssFloat
 @inline(never)
-priv fn cssom_148(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn cssom_120(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     rt.ret = js.UNDEFINED
-    let this = web.bind.this_slot(mut rt, a, web.CLS_CSS_STYLE_PROPERTIES, web.CLS_CSS_STYLE_PROPERTIES)?
+    let this = web.bind.this_slot(mut rt, a, web.CLS_CSS_STYLE_DECLARATION, web.CLS_CSS_STYLE_DECLARATION_END)?
     let v = web.bind.arg(rt, a, 0)
     let x: str = web.bind.to_text_or_empty(mut rt, v)?
     let ce = web.bind.ce_enter(mut rt)
-    let r = try web.CSSStyleProperties_set_css_float(mut rt, this, x)
+    let r = try web.CSSStyleDeclaration_set_css_float(mut rt, this, x)
     web.bind.ce_leave(mut rt, ce)
     r?
     rt.ret = js.UNDEFINED

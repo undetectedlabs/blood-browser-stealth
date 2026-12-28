@@ -22,7 +22,7 @@ pub struct CSSStyleDeclaration {
 }
 
 pub fn ElementCSSInlineStyle_style(mut rt: js.Runtime, this: base.NodeId) -> Handle {
-    add_css_style_declaration_as(mut rt, CSSStyleDeclaration { of: .Inline(this) }, CLS_CSS_STYLE_PROPERTIES)
+    add_css_style_declaration_as(mut rt, CSSStyleDeclaration { of: .Inline(this) }, CLS_CSS_STYLE_DECLARATION)
 }
 pub fn add_css_style_declaration_as(mut rt: js.Runtime, move d: CSSStyleDeclaration, cls: u16) -> Handle {
     let h = add_css_style_declaration(mut rt, move d)
@@ -59,7 +59,7 @@ pub fn Window_get_computed_style(mut rt: js.Runtime, elt: base.NodeId, pseudo_el
             of = if pseudo_named(p) is .Some(x) { StyleOf.Computed { node: elt, pseudo: x } } else { StyleOf.Nothing }
         }
     }
-    add_css_style_declaration_as(mut rt, CSSStyleDeclaration { of }, CLS_CSS_STYLE_PROPERTIES)
+    add_css_style_declaration_as(mut rt, CSSStyleDeclaration { of }, CLS_CSS_STYLE_DECLARATION)
 }
 
 /// Read the declarations again if the attribute or rule they come from has another text now.
@@ -201,8 +201,8 @@ pub fn CSSStyleDeclaration_remove_property(mut rt: js.Runtime, this: Handle, pro
 pub fn CSSStyleDeclaration_parent_rule(mut rt: js.Runtime, this: Handle) -> Handle {
     if rt.host.slots.css_style_declaration.at[this.ix].of is .Rule(r) { rule_handle(mut rt, r) } else { NO_HANDLE }
 }
-pub fn CSSStyleProperties_css_float(mut rt: js.Runtime, this: Handle) -> str { style_get(mut rt.host, this.ix, css.prop.FLOAT) }
-pub fn CSSStyleProperties_set_css_float(mut rt: js.Runtime, this: Handle, value: str) fails { js.Throw } {
+pub fn CSSStyleDeclaration_css_float(mut rt: js.Runtime, this: Handle) -> str { style_get(mut rt.host, this.ix, css.prop.FLOAT) }
+pub fn CSSStyleDeclaration_set_css_float(mut rt: js.Runtime, this: Handle, value: str) fails { js.Throw } {
     style_set(mut rt, this.ix, "float", value, false)?
 }
 
@@ -243,16 +243,16 @@ pub fn script_name(name: str) -> str {
     out.to_str() ?? ""
 }
 
-pub fn CSSStyleProperties_named_get(mut rt: js.Runtime, this: Handle, name: str) -> Option<str> {
+pub fn CSSStyleDeclaration_named_get(mut rt: js.Runtime, this: Handle, name: str) -> Option<str> {
     let p = style_name(name)
     if p == 0 { return .None }
     .Some(style_get(mut rt.host, this.ix, p))
 }
-pub fn CSSStyleProperties_named_set(mut rt: js.Runtime, this: Handle, name: str, value: str) fails { js.Throw } {
+pub fn CSSStyleDeclaration_named_set(mut rt: js.Runtime, this: Handle, name: str, value: str) fails { js.Throw } {
     let p = style_name(name)
     if p != 0 { style_set(mut rt, this.ix, css.prop_name(p), value, false)? }
 }
-pub fn CSSStyleProperties_named_keys(this: Handle) -> Vec<str> {
+pub fn CSSStyleDeclaration_named_keys(this: Handle) -> Vec<str> {
     let out: Vec<str> = []
     for i in 1..css.PROP_NAMES.len() { out.push(script_name(css.PROP_NAMES[i])) }
     out

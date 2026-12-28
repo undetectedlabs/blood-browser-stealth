@@ -125,9 +125,9 @@ priv fn style_for(mut rt: js.Runtime, this: Handle, cls: u16) -> Handle {
     let id = rule_id(rt, this)
     add_css_style_declaration_as(mut rt, CSSStyleDeclaration { of: .Rule(id) }, cls)
 }
-pub fn CSSStyleRule_style(mut rt: js.Runtime, this: Handle) -> Handle { style_for(mut rt, this, CLS_CSS_STYLE_PROPERTIES) }
-pub fn CSSNestedDeclarations_style(mut rt: js.Runtime, this: Handle) -> Handle { style_for(mut rt, this, CLS_CSS_STYLE_PROPERTIES) }
-pub fn CSSKeyframeRule_style(mut rt: js.Runtime, this: Handle) -> Handle { style_for(mut rt, this, CLS_CSS_STYLE_PROPERTIES) }
+pub fn CSSStyleRule_style(mut rt: js.Runtime, this: Handle) -> Handle { style_for(mut rt, this, CLS_CSS_STYLE_DECLARATION) }
+pub fn CSSNestedDeclarations_style(mut rt: js.Runtime, this: Handle) -> Handle { style_for(mut rt, this, CLS_CSS_STYLE_DECLARATION) }
+pub fn CSSKeyframeRule_style(mut rt: js.Runtime, this: Handle) -> Handle { style_for(mut rt, this, CLS_CSS_STYLE_DECLARATION) }
 pub fn CSSFontFaceRule_style(mut rt: js.Runtime, this: Handle) -> Handle { style_for(mut rt, this, CLS_CSS_STYLE_DECLARATION) }
 pub fn CSSMarginRule_style(mut rt: js.Runtime, this: Handle) -> Handle { style_for(mut rt, this, CLS_CSS_STYLE_DECLARATION) }
 pub fn CSSMarginRule_name(rt: js.Runtime, this: Handle) -> str { rt.host.cssom.rules[rule_id(rt, this)].name.clone() }

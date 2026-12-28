@@ -7,9 +7,9 @@
 
 > **Blood Browser Stealth** is a fork of Blood Browser maintained by [Undetected Labs](https://undetectedlabs.com).
 > It keeps the upstream engine and history, and aligns the browser's observable identity with desktop Chrome 159.
-> Release downloads, npm packages and Docker images linked below belong to upstream Blood Browser and do not include this fork's changes. [What's different](#blood-browser-stealth)
+> Release downloads, npm packages and Docker images linked below belong to upstream Blood Browser and do not include this fork's changes. [What's different](#blood-browser-stealth) · [How we built it](https://undetectedlabs.com/blog/blood-browser-stealth)
 
-<a href="#blood-browser-stealth"><img width="100%" alt="In the same benchmark, stock Blood Browser scores 34.2 and is caught by 6 of 6 bot tests; Blood Browser Stealth scores 69.0 and is caught by 0 of 7" src=".github/assets/blood-stealth-hero.png" /></a>
+<a href="#blood-browser-stealth"><img width="100%" alt="In the same benchmark, stock Blood Browser scores 34.2 and is caught by 6 of 6 bot tests; Blood Browser Stealth scores 69.0 and is caught by 1 of 7. Both open 6 of 12 protected sites" src=".github/assets/blood-stealth-hero.png" /></a>
 
 <p align="center">
   <a href="LICENSE"><img alt="MIT License" src="https://shieldcn.dev/badge/license-MIT.svg?size=xs&amp;variant=secondary"></a>
@@ -35,6 +35,33 @@
 
 ## Quickstart
 
+**Linux x64**: download this fork's binary from [Releases](https://github.com/undetectedlabs/blood-browser-stealth/releases/latest) and check it against `SHA256SUMS`.
+
+```sh
+curl -fsSLO https://github.com/undetectedlabs/blood-browser-stealth/releases/latest/download/blood-browser-linux-x86_64.gz
+curl -fsSLO https://github.com/undetectedlabs/blood-browser-stealth/releases/latest/download/SHA256SUMS
+sha256sum -c SHA256SUMS
+gunzip blood-browser-linux-x86_64.gz
+install -D -m 755 blood-browser-linux-x86_64 ~/.local/bin/blood-browser
+```
+
+Grab a page's HTML, after its JavaScript has run:
+
+```sh
+blood-browser html example.com
+```
+
+Take a screenshot:
+
+```sh
+blood-browser screenshot example.com -o page.png
+```
+
+Other systems can [build it from source](#build-from-source).
+
+<details>
+<summary>Upstream Blood Browser installers (without this fork's changes)</summary>
+
 **Windows x64** — Download and review [install.ps1](https://github.com/context-dot-dev/blood-browser/releases/latest/download/install.ps1) from the latest release, then run it from the download directory in x64 PowerShell.
 
 ```powershell
@@ -50,17 +77,7 @@ The [Windows CLI](docs/WINDOWS.md) requires AVX2. To update, run the installer a
 curl -fsSL https://raw.githubusercontent.com/context-dot-dev/blood-browser/main/install.sh | sh
 ```
 
-Open a new terminal. Grab a page's HTML, after its JavaScript has run:
-
-```sh
-blood-browser html example.com
-```
-
-Take a screenshot:
-
-```sh
-blood-browser screenshot example.com -o page.png
-```
+Open a new terminal and run the same commands as above.
 
 That's it. No Chrome to download, no drivers, nothing else to install. The shell installer works on Linux (x64 with AVX2, or Arm64 with Armv8.2 dot-product instructions; glibc 2.28 or newer: Ubuntu 20.04, Debian 10, RHEL 8, Amazon Linux 2023) and on Macs with Apple silicon. Armv8.0 and Armv8.1 Arm64 machines, including Raspberry Pi 4, are not supported by the released binary; source builds for those CPUs have not been verified.
 
@@ -70,7 +87,9 @@ With Node, there's nothing to install at all:
 npx -y @context-dot-dev/blood-browser html example.com
 ```
 
-Btw, since you're here already, mind dropping a star? [![Star on GitHub](https://img.shields.io/github/stars/context-dot-dev/blood-browser?style=social)](https://github.com/context-dot-dev/blood-browser)
+</details>
+
+Btw, since you're here already, mind dropping a star? [![Star on GitHub](https://img.shields.io/github/stars/undetectedlabs/blood-browser-stealth?style=social)](https://github.com/undetectedlabs/blood-browser-stealth)
 
 ## What it's for
 
@@ -223,6 +242,8 @@ browser.quit()
 
 ## Docker
 
+These images are upstream Blood Browser and don't include this fork's changes.
+
 ```sh
 docker run --rm ghcr.io/context-dot-dev/blood-browser html example.com
 docker run --rm -p 127.0.0.1:9222:9222 -e BLOOD_BROWSER_TOKEN=secret ghcr.io/context-dot-dev/blood-browser
@@ -266,7 +287,7 @@ On Ubuntu 24.04, with 20 GB of memory and swap together:
 
 ```sh
 sudo apt-get install clang-18 lld-18 curl git ca-certificates fonts-liberation
-gh repo clone context-dot-dev/blood-browser && cd blood-browser
+git clone https://github.com/undetectedlabs/blood-browser-stealth.git && cd blood-browser-stealth
 ./install.sh doctor
 ./install.sh build
 ```

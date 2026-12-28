@@ -9,7 +9,7 @@
 > It keeps the upstream engine and history, and aligns the browser's observable identity with desktop Chrome 159.
 > The npm package, the Docker image and the installers in the collapsed block belong to upstream Blood Browser and do not include this fork's changes. [What's different](#blood-browser-stealth) · [How we built it](https://undetectedlabs.com/blog/blood-browser-stealth)
 
-<a href="#blood-browser-stealth"><img width="100%" alt="In the same benchmark, two runs each, stock Blood Browser averages 32.1 and is caught by 6 of 6 bot tests; Blood Browser Stealth averages 76.7 and is caught by 1 of 7. Stock opens 3 to 8 of 12 protected sites, the fork 7 to 8" src=".github/assets/blood-stealth-hero.png" /></a>
+<a href="#blood-browser-stealth"><img width="100%" alt="In the same benchmark, two runs each, stock Blood Browser averages 32.1 and is caught by 6 of 6 bot tests; Blood Browser Stealth averages 79.3 and is caught by 1 of 7. Stock opens 3 to 8 of 12 protected sites, the fork 8" src=".github/assets/blood-stealth-hero.png" /></a>
 
 <p align="center">
   <a href="LICENSE"><img alt="MIT License" src="https://shieldcn.dev/badge/license-MIT.svg?size=xs&amp;variant=secondary"></a>
@@ -116,7 +116,7 @@ We patched the engine directly, so pages get no injected JavaScript. Right now t
 
 Download the Linux x64 release or build from source to get these changes. This is **not** an anti-detect browser: it has one Chrome 159 profile and does not rotate or spoof fingerprints. It just looks like a regular Chrome, so more sites work with it. Blood Browser is a compact custom engine, not Chromium: many Chrome interfaces and media features are still missing, WebRTC does not connect, some features are best-effort fallbacks, and some sites can still tell it apart from Chrome. [What works and what doesn't](docs/SUPPORT.md) has the details.
 
-We're still working on this. Right now Akamai stops it, DataDome often does too, and Fingerprint-Scan rates it 40 to 55 out of 100. That's what we're fixing next. If a site lets Chrome in but blocks this browser, send us the URL in an [issue](https://github.com/undetectedlabs/blood-browser-stealth/issues).
+We're still working on this. Right now Akamai stops it and Fingerprint-Scan rates it 40 out of 100. That's what we're fixing next. If a site lets Chrome in but blocks this browser, send us the URL in an [issue](https://github.com/undetectedlabs/blood-browser-stealth/issues).
 
 ## Benchmarks
 

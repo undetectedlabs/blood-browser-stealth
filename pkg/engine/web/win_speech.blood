@@ -13,7 +13,20 @@ pub struct SpeechSynthesisUtterance {
 }
 pub fn SpeechSynthesisUtterance.trace(u: SpeechSynthesisUtterance, mut m: Trace) { m.value(u.voice) }
 
-pub fn Window_speech_synthesis(mut rt: js.Runtime) -> js.Value { win_object(mut rt, CLS_SPEECH_SYNTHESIS) }
+/// Chrome asks the platform for voices when a page first touches speech, and says when the answer came: an empty list.
+pub fn Window_speech_synthesis(mut rt: js.Runtime) -> js.Value {
+    sync_world(mut rt)
+    if rt.host.bindings.singletons.lookup(CLS_SPEECH_SYNTHESIS) is .Some(v) { return v }
+    // Kept in its arena, so that an event can name it as its target.
+    let s = add_speech_synthesis(mut rt, SpeechSynthesis {})
+    let v = wrap_speech_synthesis(mut rt, s)
+    let _ = rt.root(v)
+    rt.host.bindings.singletons.insert(CLS_SPEECH_SYNTHESIS, v)
+    let h = Event_new(mut rt, "voiceschanged", EventInit {})
+    let e = wrap_event(mut rt, h)
+    win_job(mut rt, 27, [v, e], 0)
+    v
+}
 
 pub fn SpeechSynthesis_pending() -> bool { false }
 pub fn SpeechSynthesis_speaking(rt: js.Runtime) -> bool { !rt.host.platform.realm.speech.is_empty() }

@@ -460,3 +460,18 @@ test "canvas JS: image data with edges outside the canvas, dirty boxes and opaqu
         near && solid && opaque[0][14 * 8 + 4 + 0] === src.data[8] && plain[0].some(v => v)
         ""","canvas")? == js.TRUE
 }
+
+test "canvas measureText: ink edges in whole pixels from each glyph's start, as Chrome reports them" {
+    let rt = js.Runtime.new()?
+    defer rt.close()
+    let _ = canvas_test_element(mut rt)
+    assert rt.eval_script("""
+        var ctx=canvas.getContext('2d'); ctx.font='72px serif';
+        var whole=x=>x===Math.round(x);
+        var m=ctx.measureText('mmli'), i=ctx.measureText('i');
+        var last=ctx.measureText('mml').width;
+        whole(m.actualBoundingBoxLeft) && whole(m.actualBoundingBoxAscent) && whole(m.actualBoundingBoxDescent) &&
+          whole(i.actualBoundingBoxRight) && whole(m.actualBoundingBoxRight-last) && !whole(last) &&
+          m.actualBoundingBoxRight<m.width+1 && i.actualBoundingBoxAscent>0
+        ""","canvas")? == js.TRUE
+}

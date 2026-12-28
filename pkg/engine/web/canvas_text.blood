@@ -240,6 +240,11 @@ priv fn cv_shape(mut db: fonts.FontDb, text: str, settings: CanvasType, env: Typ
     }
     let width: f32 = 0.0
     let path = raster.Path.new()
+    // The glyphs' ink. Skia keeps each glyph's box in whole pixels from where the glyph starts, and Chrome measures with them.
+    let ink_l: f32 = 1.0e15
+    let ink_t: f32 = 1.0e15
+    let ink_r: f32 = -1.0e15
+    let ink_b: f32 = -1.0e15
     let strikes = CvStrikes {}
     let cache: Map<u64,Option<u32>> = Map.new()
     let runs = cv_runs(mut db,query,text,rtl)
@@ -263,7 +268,17 @@ priv fn cv_shape(mut db: fonts.FontDb, text: str, settings: CanvasType, env: Typ
             }
             if !bitmap && path.pts.len() < 990000 {
                 let p = paint.glyph_shape(mut db,run.face,g.id,run.synth_bold)
-                cv_append(mut path,p,base.Affine { a:size,b:0.0,c:if run.synth_italic { size*0.21256 } else { 0.0 },d:-size,e:width+g.dx,f:-g.dy })
+                let m = base.Affine { a:size,b:0.0,c:if run.synth_italic { size*0.21256 } else { 0.0 },d:-size,e:width+g.dx,f:-g.dy }
+                let gb = p.transformed(m).bounds()
+                if gb.w > 0.0 || gb.h > 0.0 {
+                    let ox = width+g.dx
+                    let oy = -g.dy
+                    ink_l = std.num.min(ink_l,ox+(gb.x-ox).floor())
+                    ink_r = std.num.max(ink_r,ox+(gb.right()-ox).ceil())
+                    ink_t = std.num.min(ink_t,oy+(gb.y-oy).floor())
+                    ink_b = std.num.max(ink_b,oy+(gb.bottom()-oy).ceil())
+                }
+                cv_append(mut path,p,m)
             }
             width += g.advance
         }
@@ -285,7 +300,7 @@ priv fn cv_shape(mut db: fonts.FontDb, text: str, settings: CanvasType, env: Typ
         .Ideographic => -fm.descent
         .Bottom => -em_bottom
     }
-    let b = path.bounds()
+    let b = if ink_r >= ink_l { base.Rect { x:ink_l, y:ink_t, w:ink_r-ink_l, h:ink_b-ink_t } } else { path.bounds() }
     for p in strikes.placements { b = b.union(p.dst) }
     let metrics = TextMetrics {
         advance:width,left:-b.x-x,right:b.right()+x,top:-b.y-y,bottom:b.bottom()+y

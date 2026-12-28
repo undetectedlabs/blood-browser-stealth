@@ -68,9 +68,6 @@ partial interface WorkerNavigator {
   readonly attribute double rtt;
   readonly attribute double downlink;
   readonly attribute boolean saveData;
-  readonly attribute DOMString type;
-  readonly attribute unrestricted double downlinkMax;
-  attribute EventHandler ontypechange;
 };
 [Exposed=Window, SecureContext] interface ServiceWorkerContainer : EventTarget {
   readonly attribute object? controller;

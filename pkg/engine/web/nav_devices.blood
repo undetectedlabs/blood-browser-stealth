@@ -119,7 +119,6 @@ pub fn WorkerNavigator_device_memory() -> f64 { Navigator_device_memory() }
 pub fn Navigator_scheduling(mut rt: js.Runtime) -> js.Value { win_object(mut rt, CLS_SCHEDULING) }
 pub fn Scheduling_is_input_pending(options: IsInputPendingOptions) -> bool { false }
 
-pub fn NetworkInformation_downlink_max() -> f64 { std.f64.INFINITY }
 
 // -- What `webkitTemporaryStorage` told before `navigator.storage` ----------------------------------
 pub fn Navigator_webkit_temporary_storage(mut rt: js.Runtime) -> js.Value { win_object(mut rt, CLS_DEPRECATED_STORAGE_QUOTA) }

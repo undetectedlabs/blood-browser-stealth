@@ -99,7 +99,6 @@ pub fn NavigatorUAData_get_high_entropy_values(mut rt: js.Runtime, hints: Vec<st
     o
 }
 pub fn Navigator_connection(mut rt: js.Runtime) -> js.Value { win_object(mut rt, CLS_NETWORK_INFORMATION) }
-pub fn NetworkInformation_type() -> str { "unknown" }
 /// Megabits per second, at most 10: more would tell connections apart. The network isn't measured, so
 /// without an emulated one it's taken for a good one.
 pub fn NetworkInformation_downlink(rt: js.Runtime) -> f64 {

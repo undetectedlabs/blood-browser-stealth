@@ -76,3 +76,25 @@ test "nested stable gutters narrow percentage children without widening their bo
         assert t.boxes[t.of_node[box.ix]].scroll_w == sample.2
     }
 }
+
+test "overflow scroll keeps room for Chrome's classic bar, with or without content to scroll" {
+    let d = dom.Document.new()
+    let h = d.create_element("html")
+    let box = d.create_element("div")
+    let child = d.create_element("p")
+    d.append(d.root,h)
+    d.append(h,box)
+    d.append(box,child)
+    d.set_attr(child,base.atom.STYLE,"margin:0;height:20px")
+    let db = fonts.FontDb.new()
+    let e = css.Engine.new(css.Media {})
+    for sample in [("overflow:scroll","",85.0f32),("overflow-y:scroll","",85.0),("overflow:scroll;scrollbar-width:none","",100.0),
+        ("overflow:scroll;scrollbar-width:thin","",90.0),("overflow:scroll","div::-webkit-scrollbar{width:7px}",93.0),("overflow:auto","",100.0),("overflow:hidden","",100.0)] {
+        e.set_sheets([css.parse_sheet(sample.1,"")])
+        d.set_attr(box,base.atom.STYLE,"width:100px;height:100px;${sample.0}")
+        let st = e.style_all(mut d)
+        let t = run(d,st,mut db,Map.new(),Options { viewport:base.Size { w:300.0,h:200.0 } })
+        assert rect(t,box.ix).w == 100.0
+        assert rect(t,child.ix).w == sample.2
+    }
+}

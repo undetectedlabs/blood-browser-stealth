@@ -501,6 +501,8 @@ priv fn make(mut c: Ctx, doc: dom.Document, s: css.Styles, parent: u32, n: base.
     if clips && !(pk is .Viewport) && p is .None && kind is .Block | .Flex | .Grid &&
         !(l.overflow_y is .Visible | .Clip) && s.texts[l.text].writing_mode is .HorizontalTb {
         let edges = s.viewport_gutter(n,c.t.viewport.w)
+        // `overflow: scroll` always shows Chrome's classic bar, with or without anything to scroll.
+        if l.overflow_y is .Scroll && edges.1 == 0.0 { edges = (edges.0,s.bar_size(n,c.t.viewport.w)) }
         let rtl = s.texts[l.text].direction is .Rtl
         c.t.boxes[x].gutter_l = if rtl { edges.1 } else { edges.0 }
         c.t.boxes[x].gutter_r = if rtl { edges.0 } else { edges.1 }

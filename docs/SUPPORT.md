@@ -39,4 +39,4 @@ The website's landing page is built from the two lists below, so keep each item 
 - **Proxies.** The time zone doesn't follow the proxy; set it with `Emulation.setTimezoneOverride`.
 - **Web Audio.** `OfflineAudioContext` renders without AudioWorklet, IIR filters or HRTF. An `AudioContext` keeps time without a sound device.
 - **WebRTC.** Offers and answers are made and set, but no socket is opened and no address is named, with a proxy or without.
-- **Differences from Chrome that scripts can see.** Several hundred of its interfaces are missing (`tools/idl/MISSING.md`), scroll bars take no room, and the last bit of some `Math` results differs.
+- **Differences from Chrome that scripts can see.** Several hundred of its interfaces are missing (`tools/idl/MISSING.md`), scroll bars take room only under `overflow: scroll`, and the last bit of some `Math` results differs.

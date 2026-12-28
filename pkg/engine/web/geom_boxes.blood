@@ -401,7 +401,13 @@ pub fn Element_client_height(mut rt: js.Runtime, this: base.NodeId) -> i32 {
     if viewport { return whole(rt.host.view.size.h) }
     if !has_padding_box(rt.host, b) { return 0 }
     let x: view layout.LBox = rt.host.view.tree.boxes[b]
-    whole((x.h - x.border.t - x.border.b)/local_zoom(rt.host,this))
+    whole((x.h - x.border.t - x.border.b - across_bar(rt.host, this, b))/local_zoom(rt.host,this))
+}
+/// The horizontal bar Chrome draws under `overflow-x: scroll`. Layout keeps room for the vertical one only.
+priv fn across_bar(h: Host, n: base.NodeId, b: u32) -> f32 {
+    let id = h.view.tree.boxes[b].style
+    if id >= h.view.styles.pool.len() || viewport_takes(h, n) || input_scrolls(h.doc, n) { return 0.0 }
+    if h.view.styles.pool[id].overflow_x is .Scroll { h.view.styles.bar_size(n, h.view.size.w) } else { 0.0 }
 }
 pub fn Element_client_left(mut rt: js.Runtime, this: base.NodeId) -> i32 {
     let b = fresh_box(mut rt.host, this)

@@ -24,3 +24,14 @@ test "stable root gutters narrow fixed and in-flow boxes without resizing the vi
     assert run(mut rt, "root.style.scrollbarWidth='none'; fits(0,0)") == "true"
     assert run(mut rt, "root.style.cssText='scrollbar-gutter:auto';document.body.style.scrollbarGutter='stable';fits(0,0)") == "true"
 }
+
+test "overflow scroll leaves out the room of Chrome's classic scroll bars" {
+    let rt = js.Runtime.new()?
+    defer rt.close()
+    lab(mut rt, """
+        <!doctype html><style>body{margin:0} #s,#x,#a{width:100px;height:100px} #s{overflow:scroll} #x{overflow-x:scroll;overflow-y:hidden} #a{overflow:auto}</style>
+        <div id=s></div><div id=x></div><div id=a></div>
+        """)
+    assert run(mut rt, "[s.clientWidth, s.clientHeight, s.offsetWidth-s.clientWidth, x.clientWidth, x.clientHeight, a.clientWidth, a.clientHeight].join()") == "85,85,15,100,85,100,100"
+    assert run(mut rt, "s.style.scrollbarWidth='none'; [s.clientWidth, s.clientHeight].join()") == "100,100"
+}

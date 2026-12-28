@@ -6,13 +6,21 @@ const here = path.dirname(new URL(import.meta.url).pathname), [bin, ...only] = p
 if (!bin) { console.error('usage: node tests/boxes/run.mjs BROWSER [case...]'); process.exit(2); }
 const probe = fs.readFileSync(`${here}/probe.js`, 'utf8').trim(), known = new Set(fs.readFileSync(`${here}/known.txt`, 'utf8').split('\n').filter((l) => l && !l.startsWith('#')).map((l) => l.trim()));
 const near = (a, b) => { const x = (a || '').split(' '), y = (b || '').split(' '); return x.length === y.length && x.every((v, i) => v === y[i] || Math.abs(v - y[i]) <= 0.03); };
-let all = 0, right = 0, bad = 0; const now = [], fixed = [];
+const rows = (text) => text.trim() ? text.trim().split(/\r?\n/) : [];
+let all = 0, right = 0, bad = 0; const now = [], fixed = [], empty = [];
 for (const f of fs.readdirSync(`${here}/cases`).filter((f) => f.endsWith('.html')).sort()) {
   const name = f.slice(0, -5); if (only.length && !only.includes(name)) continue;
   let got = execFileSync(path.resolve(bin), ['eval', `file://${here}/cases/${f}`, probe], { encoding: 'utf8', timeout: 60000 }).trim(); try { got = JSON.parse(got); } catch { /* plain text */ }
-  const want = fs.readFileSync(`${here}/cases/${name}.txt`, 'utf8').trim().split('\n'), have = String(got).split('\n');
+  const want = rows(fs.readFileSync(`${here}/cases/${name}.txt`, 'utf8')), have = rows(String(got));
+  if (want.length !== have.length) {
+    console.error(`FAIL ${name} expected ${want.length} boxes, got ${have.length}`);
+    process.exit(1);
+  }
+  if (!want.length) empty.push(name);
   want.forEach((w, i) => { all++; const id = `${name} ${i}`; if (near(w, have[i])) { right++; if (known.has(id)) fixed.push(id); return; } now.push(id); if (!known.has(id)) { bad++; console.log(`FAIL ${id}\n  Chrome ${w}\n  ours   ${have[i]}`); } });
 }
+if (empty.length) console.log(`No marked boxes in ${empty.join(', ')}`);
+if (!all) { console.error('No boxes to compare'); process.exit(1); }
 if (process.env.UPDATE_KNOWN) fs.writeFileSync(`${here}/known.txt`, '# Lines of the cases that differ from Chrome today.\n' + now.join('\n') + '\n');
 if (fixed.length) console.log(`now right, can leave known.txt: ${fixed.join(', ')}`);
 console.log(`${right} of ${all} boxes as in Chrome, ${bad} unexpected differences`); process.exit(bad ? 1 : 0);

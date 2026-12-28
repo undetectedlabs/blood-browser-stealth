@@ -19,19 +19,35 @@ import threading
 import time
 import zlib
 
-import brotli
-import h2.config
-import h2.connection
-import h2.events
-import zstandard
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization as ser
 from cryptography.hazmat.primitives.asymmetric import ec
 
 HELLO = b'Hello'
-ENC = {'gzip': gzip.compress, 'deflate': zlib.compress, 'br': brotli.compress,
-       'zstd': zstandard.ZstdCompressor().compress}
+ENC = {'gzip': gzip.compress, 'deflate': zlib.compress}
 PORTS = set()
+NODE = pathlib.Path(__file__).with_name('fixtures.mjs')
+
+
+def node_encoder(coding):
+    def encode(data):
+        return subprocess.check_output(['node', NODE, coding], input=data, timeout=5)
+    return encode
+
+
+try:
+    import brotli
+    import h2.config
+    import h2.connection
+    import h2.events
+    import zstandard
+except ModuleNotFoundError as err:
+    if err.name not in ('brotli', 'h2', 'zstandard'):
+        raise
+    ENC.update(br=node_encoder('br'), zstd=node_encoder('zstd'))
+    h2 = None
+else:
+    ENC.update(br=brotli.compress, zstd=zstandard.ZstdCompressor().compress)
 
 
 def cert(directory, name, issuer=None, hint=None):
@@ -264,6 +280,34 @@ class H2(socketserver.BaseRequestHandler):
             self.request.sendall(conn.data_to_send())
 
 
+@contextlib.contextmanager
+def http2_server(root, ctx):
+    if h2 is not None:
+        with serve(H2, ctx) as server:
+            yield server.server_address[1], lambda: server.connects
+        return
+
+    print('Using Node for HTTP/2, Brotli and Zstandard')
+    with subprocess.Popen(['node', NODE, 'h2', root / 'h2.pem'], stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, text=True) as child:
+        def read_number():
+            if not select.select([child.stdout], [], [], 5)[0]:
+                raise TimeoutError('No reply from the HTTP/2 fixture')
+            reply = child.stdout.readline()
+            if not reply:
+                raise RuntimeError('The HTTP/2 fixture closed its output')
+            return int(reply)
+
+        def connections():
+            print('count', file=child.stdin, flush=True)
+            return read_number()
+
+        try:
+            yield read_number(), connections
+        finally:
+            child.terminate()
+
+
 def relay(request, port, reply):
     assert port in PORTS
     with socket.create_connection(('127.0.0.1', port), 5) as target:
@@ -368,8 +412,8 @@ def main():
         plain = start(Handler)
         http_url = url(plain)
         tls = url(start(Handler, ctx['good']), 'https')
-        h2srv = start(H2, ctx['h2'])
-        h2url = url(h2srv, 'https')
+        h2port, connections = stack.enter_context(http2_server(root, ctx['h2']))
+        h2url = f'https://localhost:{h2port}/'
         path = root / 'file test.txt'
         path.write_text('local')
         ok = 'http/1.1 200 Hello'
@@ -437,7 +481,7 @@ def main():
         srv = start(Handler, cert(root, 'short', middle, 'http://localhost:1/middle.der'))
         check('missing issuer, nobody there', url(srv, 'https'), 'Certificate:*')
         check('h2 batch', h2url, 'done=80 h2=80 failures=0 *', batch=80)
-        assert h2srv.connects == 1
+        assert connections() == 1
         check('h2 flow control', h2url + 'large', 'h2 200 17000000 bytes')
         check('h2 limit', h2url + 'large', 'h2 200 TooLarge:*', limit=10000)
         ws = http_url.replace('http:', 'ws:') + 'ws'

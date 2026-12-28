@@ -1,8 +1,10 @@
 # Network proof
 
 Run at repository root with the pinned Blood toolchain. The Python dependencies for the
-loopback servers are `cryptography`, `h2`, `brotli` and `zstandard`. No Python is used
-by the browser. The probe uses the same `net.with_io` and `net.Handle` as a page.
+loopback servers are `cryptography`, `h2`, `brotli` and `zstandard`. If any of the last
+three modules is missing, `local.py` uses Node.js 24 for HTTP/2, Brotli and Zstandard.
+Both paths use `cryptography` for temporary certificates and run the same checks.
+The probe uses the same `net.with_io` and `net.Handle` as a page.
 
 ```sh
 blood check

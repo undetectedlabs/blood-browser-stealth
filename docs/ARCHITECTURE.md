@@ -81,7 +81,7 @@ Arrows point at what a package may use. Lower ones never know about higher ones.
 |---|---|---|
 | `base` | Ids, geometry, colour, atoms (interned names) | |
 | `dom` | Node arena, tree surgery, attributes, mutation log | `base` |
-| `html` | Encodings, tokenizer, tree builder, serializer | `dom` |
+| `browser.html` | Encodings, tokenizer, tree builder, serializer in `pkg/html` | `base`, `dom`, `xml` |
 | `css` | Tokenizer, parser, selectors, media, cascade, computed values | `dom` |
 | `raster` | Paths, fills, strokes, gradients, images, clips, layers, blending | `base` |
 | `fonts` | sfnt, CFF, WOFF, WOFF2, matching, shaping, bidi, line breaks, outlines | `raster` |
@@ -99,16 +99,16 @@ The interface files are written first and compile already. Read them before writ
 ### Entry points each package provides
 
 ```blood
-// html
-html.Parser.new(options: html.Options) -> html.Parser
+// browser.html
+browser.html.Parser.new(options: browser.html.Options) -> browser.html.Parser
 Parser.feed(mut p, mut doc: dom.Document, bytes: [u8])       // network bytes, decoded here
 Parser.write(mut p, mut doc, text: str)                      // document.write, at the insertion point
 Parser.finish(mut p)                                         // no more input
-Parser.run(mut p, mut doc) -> html.Step                      // until input or a script is needed
-html.parse(bytes: [u8], options: html.Options) -> dom.Document
-html.parse_fragment(mut doc, context: base.NodeId, text: str) -> base.NodeId    // a Fragment node
-html.serialize(doc, n: base.NodeId, outer: bool) -> str
-html.decode(bytes: [u8], label: str) -> str                  // any WHATWG encoding
+Parser.run(mut p, mut doc) -> browser.html.Step                      // until input or a script is needed
+browser.html.parse(bytes: [u8], options: browser.html.Options) -> dom.Document
+browser.html.parse_fragment(mut doc, context: base.NodeId, text: str) -> base.NodeId    // a Fragment node
+browser.html.serialize(doc, n: base.NodeId, outer: bool) -> str
+browser.html.decode(bytes: [u8], label: str) -> str                  // any WHATWG encoding
 
 // css
 css.parse_sheet(text: str, base_url: str) -> css.Sheet
@@ -180,7 +180,7 @@ A package may offer more. Changing one of these signatures needs every caller fi
 
 ## Loading a page
 
-1. The page asks for the document. Bytes are fed to `html.Parser` as they come; the encoding is sniffed as the standard says.
+1. The page requests the document. `browser.html.Parser` reads each chunk and detects the encoding.
 2. A preload scan of the fed bytes requests stylesheets, scripts and images early.
 3. `Step.Script` stops the parser. A blocking script waits for its bytes and for earlier stylesheets, runs, and may `document.write`. `defer`, `async` and modules follow the standard.
 4. `DOMContentLoaded`, then images, fonts and frames, then `load`.

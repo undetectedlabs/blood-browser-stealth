@@ -1,6 +1,6 @@
 /// Tree construction: what each insertion mode does with text, comments and the end of the input.
 /// Tags are in start.blood and end.blood.
-namespace html
+namespace browser.html
 
 @derive(Copy, Eq, Show)
 priv enum Mode {

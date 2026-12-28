@@ -2,7 +2,7 @@
 namespace web
 
 pub fn manifest_link(text:str,url:str) -> Option<str> {
-    let d = html.parse_text(text,html.Options {})
+    let d = browser.html.parse_text(text,browser.html.Options {})
     let n = d.root
     let base_url = base.own(url)
     let link = ""

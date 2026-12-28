@@ -102,7 +102,7 @@ priv fn field_value(d: dom.Document, styles: Option<view css.Styles>, n: base.No
         s = base.own(attr)
         if enabled(v, "absolute") { s = url_value(base_of(d, ""), s) }
     } else if kind == "html" || kind == "outer_html" {
-        s = html.serialize(d, n, kind == "outer_html")
+        s = browser.html.serialize(d, n, kind == "outer_html")
     } else if kind == "markdown" {
         s = markdown_at(d, styles, Options {}, n)
     } else if kind == "text" || kind == "number" || kind.is_empty() {

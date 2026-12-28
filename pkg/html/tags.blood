@@ -1,5 +1,5 @@
 /// The HTML elements the tree builder treats by name, and what it knows about each.
-namespace html
+namespace browser.html
 
 @derive(Copy, Eq, Show)
 priv enum Tag {

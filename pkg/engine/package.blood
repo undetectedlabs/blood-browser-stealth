@@ -5,7 +5,7 @@ Package {
     caps: []
     test_caps: [.Fs]
     deps: [
-        Dep { name: "base" }, Dep { name: "dom" }, Dep { name: "html" }, Dep { name: "css" }, Dep { name: "fonts" }
+        Dep { name: "base" }, Dep { name: "dom" }, Dep { name: "browser.html" }, Dep { name: "css" }, Dep { name: "fonts" }
         Dep { name: "raster" }, Dep { name: "layout" }, Dep { name: "paint" }, Dep { name: "net" }
         Dep { name: "unorm" }
         Dep { name: "webcrypto" }

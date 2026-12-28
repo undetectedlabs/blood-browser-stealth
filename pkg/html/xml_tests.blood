@@ -1,4 +1,4 @@
-namespace html
+namespace browser.html
 
 test "XML namespaces, qualified attributes, CDATA and PI" {
     let source = "<?xml version='1.0'?><!DOCTYPE svg SYSTEM 'x'><?pi data?><svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink'><use xlink:href='#x'/><![CDATA[<&]]><foreignObject><p xmlns='http://www.w3.org/1999/xhtml' a='&quot;&#9;'>A&amp;B</p></foreignObject></svg>"

@@ -1,4 +1,4 @@
-namespace html
+namespace browser.html
 
 test "labels, BOM precedence, single-byte and replacement decoders" {
     assert decode(b"\x80\x91", " ASCII\t") == "€‘"

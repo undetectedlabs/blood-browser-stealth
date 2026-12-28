@@ -149,7 +149,7 @@ test "asking for the same picture again loads it again, but not for ever" {
 }
 
 test "referrerpolicy counts when it is set after src" {
-    let d = html.parse("<img referrerpolicy='No-Referrer'><img referrerpolicy=nonsense><img>", html.Options {})
+    let d = browser.html.parse("<img referrerpolicy='No-Referrer'><img referrerpolicy=nonsense><img>", browser.html.Options {})
     let list: Vec<str> = []
     let at = d.root
     while at.is_some() {

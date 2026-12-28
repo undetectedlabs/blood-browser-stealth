@@ -139,7 +139,7 @@ test "prefixed parts are valid and match nothing, so the rest of a list counts" 
 }
 
 test ":has() finds children, siblings and deeper subjects where they can be, and only there" {
-    let doc = html.parse(std.bytes.of_str("<main class=m><p class=a><i class=x><b class=y></b></i></p>text<p class=b><b class=y></b></p><p class=c></p></main>"), html.Options {})
+    let doc = browser.html.parse(std.bytes.of_str("<main class=m><p class=a><i class=x><b class=y></b></i></p>text<p class=b><b class=y></b></p><p class=c></p></main>"), browser.html.Options {})
     for (list, want) in [
         ("p:has(> .x)", "a"), ("p:has(.y)", "a b"), ("p:has(> .y)", "b"), ("p:has(+ .b)", "a"), ("p:has(+ .c)", "b"), ("p:has(~ .c)", "a b")
         ("p:has(+ p .y)", "a"), ("p:has(+ p > .y)", "a"), ("p:has(~ p .y)", "a"), ("p:has(+ p + .c)", "a"), ("p:has(+ p ~ .c)", "a"), ("p:has(> i .y)", "a")

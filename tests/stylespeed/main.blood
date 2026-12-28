@@ -77,7 +77,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Stdi
     if mode == "--parse" {
         for i in 0..=count {
             let at = std.sys.Clock.now()
-            let doc = html.parse(bytes,html.Options { charset:"utf-8" })
+            let doc = browser.html.parse(bytes,browser.html.Options { charset:"utf-8" })
             let elapsed = std.sys.Clock.now()-at
             std.sys.Stdio.write_out("parse $elapsed ${doc.nodes.len()}\n") ?? return 6
         }
@@ -89,7 +89,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Stdi
         db.add_file(args[i],move file)
     }
     let start = std.sys.Clock.now()
-    let doc = html.parse(bytes,html.Options { charset:"utf-8" })
+    let doc = browser.html.parse(bytes,browser.html.Options { charset:"utf-8" })
     let parsed = std.sys.Clock.now()
     if mode == "--sheets" {
         // Extract once. Do not charge destruction of the previous index

@@ -282,7 +282,7 @@ priv fn edit_attributes(mut c: Cdp, mut rt: js.Runtime, a: NodeAt, method: str, 
     if method == "DOM.setAttributesAsText" {
         let text = j_at(v, "text").as_str() ?? fail cdp_params("Missing text")
         // Parse just for the attributes; never insert this markup into the page.
-        let scratch = html.parse("<div $text>", html.Options { charset: "utf-8" })
+        let scratch = browser.html.parse("<div $text>", browser.html.Options { charset: "utf-8" })
         let div = scratch.find(scratch.root, base.atom.DIV)
         if div.is_none() { fail cdp_fail("Could not parse attributes") }
         remove = !name.is_empty()
@@ -463,7 +463,7 @@ priv fn dom_command(mut c: Cdp, mut p: web.Page, session: u32, method: str, v: s
         "DOM.getOuterHTML" => {
             let a = node_param(c, mut p, v)?
             p.host.enter(a.doc)
-            return .Some("{\"outerHTML\":${q(html.serialize(p.host.doc, a.node, true))}}")
+            return .Some("{\"outerHTML\":${q(browser.html.serialize(p.host.doc, a.node, true))}}")
         }
         "DOM.querySelector" | "DOM.querySelectorAll" => {
             let a = node_param(c, mut p, v)?

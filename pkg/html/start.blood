@@ -1,5 +1,5 @@
 /// Tree construction: tags. `p.tag_name`, `p.attrs`, `p.self_closing` and `p.is_end` are the token.
-namespace html
+namespace browser.html
 
 priv fn on_tag(mut p: Parser, mut doc: dom.Document) {
     before_token(mut p, mut doc)

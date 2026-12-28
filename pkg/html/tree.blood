@@ -1,6 +1,6 @@
 /// What the tree builder's modes are made of: the stack of open elements, the list of active
 /// formatting elements, and putting nodes into the document.
-namespace html
+namespace browser.html
 
 @derive(Copy)
 priv struct Open {

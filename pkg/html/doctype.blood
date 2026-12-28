@@ -1,4 +1,4 @@
-namespace html
+namespace browser.html
 
 /// Public identifiers that start with one of these mean quirks mode. In lower case.
 const QUIRKY_PREFIXES: [str; 55] = [

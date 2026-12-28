@@ -1,4 +1,4 @@
-namespace html
+namespace browser.html
 
 /// What a character reference stands for, and how much of its text it used.
 @derive(Copy, Eq)

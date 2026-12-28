@@ -1,6 +1,6 @@
 /// Initial option selection when the parser closes a select, before later DOM updates.
 /// Do not let many selectedcontent targets amplify one large option without bound.
-namespace html
+namespace browser.html
 
 const CLONE_LIMIT: u64 = 16777216
 

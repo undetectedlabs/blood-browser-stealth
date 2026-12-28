@@ -1,5 +1,5 @@
 /// Non-validating XML for DOMParser and images. No external resources or DTD expansion.
-namespace html
+namespace browser.html
 
 @derive(Copy, Show)
 pub struct XmlError { pub at: u64 }

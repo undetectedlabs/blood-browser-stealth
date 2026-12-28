@@ -14,7 +14,7 @@
 /// text and answers `NeedInput` when it's used up. A nested script that has to wait for its bytes
 /// can't run yet: call `suspend_script` and return to the outer script. When its bytes are there and the
 /// outer script is over, call `resume_script`, run it, and call `run`.
-namespace html
+namespace browser.html
 
 /// Text waiting to be tokenized. The network's is at the bottom; each nested `document.write` puts
 /// its own on top.

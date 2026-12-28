@@ -234,7 +234,7 @@ pub struct View {
     pub depth: u32 = 0
 
     /// One while the document is being parsed, else none.
-    pub parser: Vec<html.Parser> = []
+    pub parser: Vec<browser.html.Parser> = []
     /// Nodes below this index have been looked at for things to load.
     pub seen: u32 = 0
     /// Bytes of a document that isn't parsed as it comes: images, text, JSON.

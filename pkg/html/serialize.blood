@@ -1,5 +1,5 @@
 /// Iterative even for deep script-built trees.
-namespace html
+namespace browser.html
 
 pub fn serialize(doc: dom.Document, n: base.NodeId, outer: bool) -> str {
     markup(doc, n, outer, Serialization {}, false)

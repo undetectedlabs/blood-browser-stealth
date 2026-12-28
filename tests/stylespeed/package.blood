@@ -3,7 +3,7 @@ Package {
     entry: "stylespeed.main"
     caps: [.Env,.Fs,.Stdio,.Clock]
     deps: [
-        Dep { name: "base" }, Dep { name: "dom" }, Dep { name: "html" }, Dep { name: "css" }
+        Dep { name: "base" }, Dep { name: "dom" }, Dep { name: "browser.html" }, Dep { name: "css" }
         Dep { name: "paint" }, Dep { name:"raster" }, Dep { name:"image",source: .Git { url: "https://github.com/anomalyco/blood.git", tag: "v0.0.21", path: "pkg/image" } }
         Dep { name: "layout" }, Dep { name: "fonts" }
     ]

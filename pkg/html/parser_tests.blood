@@ -1,4 +1,4 @@
-namespace html
+namespace browser.html
 
 test "HTML markup handles templates, void and raw elements, entities and foreign names" {
     let doc = parse_text("<!doctype html><title>&amp;</title><p a='<>\"'>&nbsp;<br><template><script>a<b</script></template><svg viewbox='1'><use xlink:href='#x'/></svg>", Options {})

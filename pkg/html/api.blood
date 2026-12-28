@@ -1,5 +1,5 @@
 /// Entry points of the HTML parser. The tokenizer and tree builder live beside this file.
-namespace html
+namespace browser.html
 
 /// Why the parser stopped.
 @derive(Copy, Eq, Show)

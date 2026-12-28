@@ -310,7 +310,7 @@ priv fn image_arrived(mut h: Host, ix: u32, move bytes: Option<Vec<u8>>, content
     if move bytes is .Some(b) {
         let type_hint = sniff(b)
         if essence(content_type) == "image/svg+xml" || type_hint == "image/svg+xml" || type_hint == "text/xml" {
-            let d = html.parse(b, html.Options { charset: "utf-8" })
+            let d = browser.html.parse(b, browser.html.Options { charset: "utf-8" })
             if svg_document_root(d).is_some() {
                 h.images[ix].svg = true
                 embedded_pictures(mut h, d)

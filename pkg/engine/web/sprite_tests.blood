@@ -4,7 +4,7 @@ test "SVG use selects a document without its fragment and never reuses it across
     let rt = js.Runtime.new()?
     defer rt.close()
     rt.host.o.visuals = true
-    let d = html.parse("<svg><use href='icons.svg#one'/></svg>",html.Options {})
+    let d = browser.html.parse("<svg><use href='icons.svg#one'/></svg>",browser.html.Options {})
     d.url = "https://example.test/"
     rt.host.doc = move d
     for url in ["https://example.test/icons.svg","https://other.test/icons.svg"] {

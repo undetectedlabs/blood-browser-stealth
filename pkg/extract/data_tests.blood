@@ -1,7 +1,7 @@
 namespace extract
 
 priv fn page(s: str) -> dom.Document {
-    let d = html.parse(s, html.Options { charset: "utf-8" })
+    let d = browser.html.parse(s, browser.html.Options { charset: "utf-8" })
     d.url = "https://example.org/a/"
     d
 }

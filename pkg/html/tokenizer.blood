@@ -1,7 +1,7 @@
 /// The tokenizer of the standard, as a machine that can stop after any byte: input arrives in
 /// chunks and through `document.write`. States that pass over long runs take them whole, and a
 /// tag that is all there takes `fast_tag` instead of the states.
-namespace html
+namespace browser.html
 
 @derive(Copy, Eq, Show)
 priv enum State {

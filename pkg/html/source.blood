@@ -1,5 +1,5 @@
 /// From a page's bytes to text: finding the encoding, and decoding while the parser goes on.
-namespace html
+namespace browser.html
 
 /// How many bytes to wait for before guessing without a `charset` in the header.
 const SNIFF_BYTES: u64 = 1024

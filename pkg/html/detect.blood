@@ -1,7 +1,7 @@
 /// Finding the encoding of a page that doesn't name one. Every encoding that pages were once written in is tried:
 /// how probable is the text that these bytes would be, in the languages written in it? The most probable one wins,
 /// and windows-1252 has a start. A language is known by which letters follow which in a few sentences of it.
-namespace html
+namespace browser.html
 
 /// Where bytes come from decides what a guess may be. Chrome never takes UTF-8 for a page from the web, so that
 /// its author notices, but does for a file.

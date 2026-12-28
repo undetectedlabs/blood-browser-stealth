@@ -1,5 +1,5 @@
 /// Decoders of the Encoding Standard. All take chunks of any size.
-namespace html
+namespace browser.html
 
 @derive(Copy, Eq, Show)
 priv enum Kind { Utf8, Single, Gb, Big5, EucJp, Iso2022Jp, ShiftJis, EucKr, Replacement, Utf16Be, Utf16Le, UserDefined }

@@ -19,11 +19,52 @@ priv fn cookie_pairs(line: str) -> Vec<(str, str)> {
     }
     out
 }
-priv fn cookie_item(mut rt: js.Runtime, name: str, value: Option<str>) -> js.Value {
+/// Chrome's CookieListItem, its members in the order of their names. `c` is the jar's cookie behind it, when known.
+/// A deleted cookie has no value, expiry or SameSite.
+priv fn cookie_item(mut rt: js.Runtime, name: str, value: Option<str>, c: Option<net.Cookie>) -> js.Value {
     let o = rt.new_object()
+    let domain = if c is .Some(x) && !x.host_only { rt.str(x.domain) } else { js.NULL }
+    win_put(mut rt, o, "domain", domain)
+    if value.is_some() {
+        let expires = if c is .Some(x) && x.expires is .Some(s) { js.Value.num(s.to_f64() * 1000.0) } else { js.NULL }
+        win_put(mut rt, o, "expires", expires)
+    }
     win_text(mut rt, o, "name", name)
-    if value is .Some(v) { win_text(mut rt, o, "value", v) }
+    win_put(mut rt, o, "partitioned", js.Value.bool(if c is .Some(x) { !x.partition.is_empty() } else { false }))
+    win_text(mut rt, o, "path", if c is .Some(x) { x.path.clone() } else { base.own("/") })
+    if value is .Some(v) {
+        let same = if c is .Some(x) { lower(x.same_site) } else { base.own("") }
+        win_text(mut rt, o, "sameSite", if same == "strict" || same == "none" { same } else { base.own("lax") })
+        win_put(mut rt, o, "secure", js.Value.bool(if c is .Some(x) { x.secure } else { false }))
+        win_text(mut rt, o, "value", v)
+    } else { win_put(mut rt, o, "secure", js.Value.bool(if c is .Some(x) { x.secure } else { false })) }
     o
+}
+/// Every cookie in the jar, whole. Other events that come first wait in the backlog.
+priv fn jar(mut h: Host) -> Vec<net.Cookie> {
+    if h.io.waker.is_none() || h.tools.no_cookies { return [] }
+    let id = h.io.fresh_id()
+    h.io.send(.AllCookies(id))
+    let stop = std.num.min(h.deadline, now() + 2_000_000_000)
+    loop {
+        let t = now()
+        if t >= stop { return [] }
+        let .Some(e) = h.io.next(stop - t) else { return [] }
+        if e is .CookieList { id: x, cookies } && x.raw == id.raw { return cookies.clone() }
+        h.backlog.push(move e)
+    }
+}
+/// The jar's cookie behind a name the page sees: for this host, the one with the longest path, as document.cookie lists it first.
+priv fn jar_cookie(list: Vec<net.Cookie>, host: str, name: str, value: Option<str>) -> Option<net.Cookie> {
+    let best: Option<net.Cookie> = .None
+    for c in list {
+        if c.name != name || c.http_only { continue }
+        if value is .Some(v) && c.value != v { continue }
+        if c.domain != host && (c.host_only || !host.ends_with(".${c.domain}")) { continue }
+        if best is .Some(b) && b.path.len() >= c.path.len() { continue }
+        best = .Some(c.clone())
+    }
+    best
 }
 priv fn seen_cookies(mut rt: js.Runtime) -> Vec<(str, str)> {
     if rt.host.tools.no_cookies { return [] }
@@ -39,9 +80,12 @@ priv fn check_cookie_url(mut rt: js.Runtime, options: CookieStoreGetOptions, met
 }
 priv fn find_cookies(mut rt: js.Runtime, name: Option<str>, all: bool) -> js.Value {
     let out: Vec<js.Value> = []
+    let whole = jar(mut rt.host)
+    let host = location_field(rt.host.doc.url, "hostname")
     for c in seen_cookies(mut rt) {
         if name is .Some(n) { if c.0 != n { continue } }
-        out.push(cookie_item(mut rt, c.0, .Some(c.1.clone())))
+        let from = jar_cookie(whole, host, c.0, .Some(c.1.clone()))
+        out.push(cookie_item(mut rt, c.0, .Some(c.1.clone()), from))
         if !all { break }
     }
     let v = if all { rt.new_array(out) } else if out.is_empty() { js.NULL } else { out[0] }
@@ -110,7 +154,10 @@ priv fn write_cookie(mut rt: js.Runtime, c: CookieInit, gone: bool) -> js.Value 
     let same = before.any({ x => x.0 == name && x.1 == value })
     rt.host.platform.realm.cookie_notes.insert(base.own(name), about.clone())
     if !gone && same && known != about {
-        let item = cookie_item(mut rt, name, .Some(base.own(value)))
+        let whole = jar(mut rt.host)
+        let host = location_field(rt.host.doc.url, "hostname")
+        let from = jar_cookie(whole, host, name, .Some(base.own(value)))
+        let item = cookie_item(mut rt, name, .Some(base.own(value)), from)
         let store = win_object(mut rt, CLS_COOKIE_STORE)
         tell_cookies(mut rt, store, [item], [])
     }
@@ -127,14 +174,15 @@ pub fn CookieStore_delete_2(mut rt: js.Runtime, options: CookieStoreDeleteOption
 }
 
 /// Tell `cookieStore` what a script changed. What a response sets isn't noticed here.
-priv fn cookies_changed(mut rt: js.Runtime, store: js.Value, before: str, after: str) {
+priv fn cookies_changed(mut rt: js.Runtime, store: js.Value, before: str, after: str, old_jar: Vec<net.Cookie>, new_jar: Vec<net.Cookie>) {
     if before == after { return }
     let old = cookie_pairs(before)
     let new = cookie_pairs(after)
+    let host = location_field(rt.host.doc.url, "hostname")
     let changed: Vec<js.Value> = []
     let deleted: Vec<js.Value> = []
-    for c in new { if !old.contains(c) { changed.push(cookie_item(mut rt, c.0, .Some(c.1.clone()))) } }
-    for c in old { if !new.any({ x => x.0 == c.0 }) { deleted.push(cookie_item(mut rt, c.0, .None)) } }
+    for c in new { if !old.contains(c) { let from = jar_cookie(new_jar, host, c.0, .Some(c.1.clone())); changed.push(cookie_item(mut rt, c.0, .Some(c.1.clone()), from)) } }
+    for c in old { if !new.any({ x => x.0 == c.0 }) { let from = jar_cookie(old_jar, host, c.0, .Some(c.1.clone())); deleted.push(cookie_item(mut rt, c.0, .None, from)) } }
     if changed.is_empty() && deleted.is_empty() { return }
     tell_cookies(mut rt, store, move changed, move deleted)
 }
@@ -157,7 +205,7 @@ pub fn Page.load_cookies(mut p: Page, move list: Vec<net.Cookie>) {
         let h = p.open_heap(x.0) ?? continue
         let after = cookies(mut p.runtimes[h.ix].host, "")
         if p.runtimes[h.ix].host.bindings.singletons.lookup(CLS_COOKIE_STORE) is .Some(store) {
-            cookies_changed(mut p.runtimes[h.ix], store, x.1, after)
+            cookies_changed(mut p.runtimes[h.ix], store, x.1, after, [], [])
         }
         p.close_heap(h)
     }
@@ -175,7 +223,7 @@ pub fn CookieChangeEvent_new(mut rt: js.Runtime, name: str, init: CookieChangeEv
     let h = new_event(mut rt, CLS_COOKIE_CHANGE_EVENT, name, init.base)
     for pair in [("changed", init.changed.clone()), ("deleted", init.deleted.clone())] {
         let items: Vec<js.Value> = []
-        for c in pair.1 ?? [] { items.push(cookie_item(mut rt, c.name ?? "", c.value.clone())) }
+        for c in pair.1 ?? [] { items.push(cookie_item(mut rt, c.name ?? "", c.value.clone(), .None)) }
         let list = web.bind.array(mut rt, move items, true)
         event_field(mut rt, h, pair.0, list)
     }

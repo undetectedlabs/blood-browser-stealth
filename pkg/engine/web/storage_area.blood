@@ -147,7 +147,8 @@ pub fn Document_set_cookie(mut rt: js.Runtime, value: str) {
     if rt.host.tools.no_cookies { return }
     let heard = rt.host.bindings.singletons.lookup(CLS_COOKIE_STORE)
     let before = if heard.is_some() { cookies(mut rt.host, "") } else { "" }
+    let old_jar = if heard.is_some() { jar(mut rt.host) } else { [] }
     let _ = cookies(mut rt.host, value)
     rt.host.tools.cookies_dirty = true
-    if heard is .Some(store) { let after = cookies(mut rt.host, ""); cookies_changed(mut rt, store, before, after) }
+    if heard is .Some(store) { let after = cookies(mut rt.host, ""); let new_jar = jar(mut rt.host); cookies_changed(mut rt, store, before, after, old_jar, new_jar) }
 }

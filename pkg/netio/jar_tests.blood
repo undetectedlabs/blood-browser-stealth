@@ -74,3 +74,16 @@ test "the ancestor bit separates frame and first party cookies with the same sit
     assert jar.header(url,.Cross,false,11,false,site,false) == "key=top"
     assert jar.all(11).len() == 2
 }
+
+test "a cookie replaced with another value moves to the end of the header, as in Chrome" {
+    let jar = Jar.new()
+    let u = std.url.parse("https://a.test/")?
+    for line in ["a=1; Path=/", "b=2; Path=/", "c=3; Path=/"] { jar.set_line(u, line, .Script, .Same, false, 10) }
+    jar.set_line(u, "a=9; Path=/", .Script, .Same, false, 11)
+    assert jar.header(u, .Same, false, 11) == "b=2; c=3; a=9"
+    jar.set_line(u, "b=2; Path=/", .Script, .Same, false, 12)
+    jar.set_line(u, "c=3; Path=/; Max-Age=100", .Script, .Same, false, 12)
+    assert jar.header(u, .Same, false, 12) == "b=2; c=3; a=9"
+    jar.set_line(u, "e=5; Path=/", .Http, .Same, true, 13)
+    assert jar.header(u, .Same, false, 13) == "b=2; c=3; a=9; e=5"
+}

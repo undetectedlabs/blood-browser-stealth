@@ -3,8 +3,8 @@ namespace net
 @derive(Copy, Eq)
 pub enum CookieFrom { Http, Script }
 
-/// Creation order is stable across replacement. The bounded vector also gives us ordered
-/// export without maintaining a second index.
+/// The vector keeps creation order, which also orders export without a second index. As in Chrome, a cookie
+/// replaced with another value is a new one and moves to the end; with the same value it keeps its place.
 pub struct Jar { priv list: Vec<Cookie> }
 pub fn Jar.new() -> Jar { Jar { list: [] } }
 pub fn Jar.clear(mut jar: Jar) { jar.list.clear() }
@@ -60,7 +60,9 @@ pub fn Jar.put(mut jar: Jar, move c: Cookie, now: i64) {
     for i in 0..jar.list.len() {
         if jar.list[i].domain != c.domain || jar.list[i].partition != c.partition || jar.list[i].cross_site_ancestor != c.cross_site_ancestor { continue }
         if jar.list[i].name == c.name && jar.list[i].path == c.path && jar.list[i].host_only == c.host_only {
-            if stale(c, now) { let _ = try jar.list.remove(i) } else { jar.list[i] = move c }
+            if stale(c, now) { let _ = try jar.list.remove(i) }
+            else if jar.list[i].value == c.value { jar.list[i] = move c }
+            else { let _ = try jar.list.remove(i); jar.list.push(move c) }
             return
         }
         count += 1

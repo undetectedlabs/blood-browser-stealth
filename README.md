@@ -116,6 +116,8 @@ We patched the engine directly, so pages get no injected JavaScript. Right now t
 
 Download the Linux x64 release or build from source to get these changes. This is **not** an anti-detect browser: it has one Chrome 159 profile and does not rotate or spoof fingerprints. It just looks like a regular Chrome, so more sites work with it. Blood Browser is a compact custom engine, not Chromium: many Chrome interfaces and media features are still missing, WebRTC does not connect, some features are best-effort fallbacks, and some sites can still tell it apart from Chrome. [What works and what doesn't](docs/SUPPORT.md) has the details.
 
+We're still working on this. Right now DataDome and Akamai stop it and Fingerprint-Scan rates it 68 out of 100, and that's what we're fixing next. If a site lets Chrome in but blocks this browser, send us the URL in an [issue](https://github.com/undetectedlabs/blood-browser-stealth/issues).
+
 ## Benchmarks
 
 | | Blood Browser | Headless Chromium | |

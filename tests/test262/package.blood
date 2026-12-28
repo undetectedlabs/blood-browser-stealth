@@ -1,6 +1,6 @@
 Package {
     name: "jsprobe"
     entry: "jsprobe.main"
-    caps: [.Fs, .Stdio, .Env]
+    caps: [.Fs, .Stdio, .Env, .Clock]
     deps: [Dep { name: "engine" }, Dep { name: "net" }]
 }

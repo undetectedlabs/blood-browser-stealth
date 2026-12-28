@@ -35,7 +35,7 @@
 
 ## Quickstart
 
-**Linux x64**: download this fork's binary from [Releases](https://github.com/undetectedlabs/blood-browser-stealth/releases/latest) and check it against `SHA256SUMS`.
+**Linux x64**: download this fork's binary from [Releases](https://github.com/undetectedlabs/blood-browser-stealth/releases/latest) and check it against `SHA256SUMS`. You need AVX2 and glibc 2.38 or newer: Ubuntu 24.04, Debian 13 and Fedora 39 work, Debian 12 doesn't.
 
 ```sh
 curl -fsSLO https://github.com/undetectedlabs/blood-browser-stealth/releases/latest/download/blood-browser-linux-x86_64.gz

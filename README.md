@@ -7,7 +7,7 @@
 
 > **Blood Browser Stealth** is a fork of Blood Browser maintained by [Undetected Labs](https://undetectedlabs.com).
 > It keeps the upstream engine and history, and aligns the browser's observable identity with desktop Chrome 159.
-> Release downloads, npm packages and Docker images linked below belong to upstream Blood Browser and do not include this fork's changes. [What's different](#blood-browser-stealth) · [How we built it](https://undetectedlabs.com/blog/blood-browser-stealth)
+> The npm package, the Docker image and the installers in the collapsed block belong to upstream Blood Browser and do not include this fork's changes. [What's different](#blood-browser-stealth) · [How we built it](https://undetectedlabs.com/blog/blood-browser-stealth)
 
 <a href="#blood-browser-stealth"><img width="100%" alt="In the same benchmark, stock Blood Browser scores 34.2 and is caught by 6 of 6 bot tests; Blood Browser Stealth scores 69.0 and is caught by 1 of 7. Both open 6 of 12 protected sites" src=".github/assets/blood-stealth-hero.png" /></a>
 
@@ -114,7 +114,7 @@ We patched the engine directly, so pages get no injected JavaScript. Right now t
 | **JavaScript** | V8-style error messages and stacks, relaxed SIMD, import maps with URL-like keys, bounded heap growth and memory release between pages. |
 | **Tests** | Identity and regression checks for the surfaces above, alongside the upstream suite. |
 
-Build from source in this repository to get these changes. This is **not** an anti-detect browser: it has one Chrome 159 profile and does not rotate or spoof fingerprints. It just looks like a regular Chrome, so more sites work with it. Blood Browser is a compact custom engine, not Chromium: many Chrome interfaces and media features are still missing, WebRTC does not connect, some features are best-effort fallbacks, and some sites can still tell it apart from Chrome. [What works and what doesn't](docs/SUPPORT.md) has the details.
+Download the Linux x64 release or build from source to get these changes. This is **not** an anti-detect browser: it has one Chrome 159 profile and does not rotate or spoof fingerprints. It just looks like a regular Chrome, so more sites work with it. Blood Browser is a compact custom engine, not Chromium: many Chrome interfaces and media features are still missing, WebRTC does not connect, some features are best-effort fallbacks, and some sites can still tell it apart from Chrome. [What works and what doesn't](docs/SUPPORT.md) has the details.
 
 ## Benchmarks
 

@@ -7,8 +7,8 @@ Package {
     deps: [
         Dep { name: "net" }
         Dep { name: "base" }
-        Dep { name: "http", source: .Git { url: "https://github.com/anomalyco/blood.git", tag: "v0.0.21", path: "pkg/http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
-        Dep { name: "tls", source: .Git { url: "https://github.com/anomalyco/blood.git", tag: "v0.0.21", path: "pkg/tls" }, caps: [.Fs] }
+        Dep { name: "http", source: .Git { url: "https://github.com/anomalyco/blood.git", tag: "v0.0.23", path: "pkg/http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "tls", source: .Git { url: "https://github.com/anomalyco/blood.git", tag: "v0.0.23", path: "pkg/tls" }, caps: [.Fs] }
         Dep { name: "tls12", caps: [.Fs] }
         Dep { name: "brotli", source: .Git { url: "https://github.com/anomalyco/blood.git", tag: "v0.0.21", path: "pkg/brotli" } }
     ]

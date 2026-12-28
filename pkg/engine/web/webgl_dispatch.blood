@@ -6,6 +6,14 @@ priv const GL_EXTS: [str;17] = [
     "OES_texture_half_float","OES_texture_half_float_linear","WEBGL_color_buffer_float","WEBGL_depth_texture","EXT_blend_minmax","EXT_frag_depth"
     "OES_texture_float_linear","EXT_color_buffer_half_float","EXT_float_blend","EXT_color_buffer_float"
 ]
+/// Chrome's interface for each extension. It has no global name.
+priv const GL_EXT_IFACES: [str;17] = [
+    "WebGLDebugRendererInfo","WebGLLoseContext","OESElementIndexUint","OESStandardDerivatives",
+    "OESVertexArrayObject","ANGLEInstancedArrays","OESTextureFloat",
+    "OESTextureHalfFloat","OESTextureHalfFloatLinear","WebGLColorBufferFloat","WebGLDepthTexture","EXTBlendMinMax","EXTFragDepth"
+    "OESTextureFloatLinear","EXTColorBufferHalfFloat","EXTFloatBlend","EXTColorBufferFloat"
+]
+priv fn gl_const(mut rt: js.Runtime, o: js.Value, name: str, v: js.Value) { let k = rt.key(name); rt.define_flags(o,k,v,js.ENUMERABLE) }
 /// Whether a context of this version has the extension.
 priv fn gl_has(j: u64, two: bool) -> bool { j < 2 || (j >= 13 && j < 16) || (if two { j == 16 } else { j < 13 }) }
 priv fn gl_extension(mut rt: js.Runtime, r: Ref, ctx: js.Value, name: str) -> js.Value {
@@ -17,29 +25,37 @@ priv fn gl_extension(mut rt: js.Runtime, r: Ref, ctx: js.Value, name: str) -> js
         if j == 2 { let _ = gl_run(mut rt,r,"indices32",webgl.Args {}) }
         if j == 13 { let _ = gl_run(mut rt,r,"float_linear",webgl.Args {}) }
         if j == 9 || j == 14 || j == 16 { let _ = gl_run(mut rt,r,"float_color",webgl.Args {}) }
-        let v = rt.new_object_with(rt.proto(js.P_OBJECT),GL_EXTENSION,1)
+        let pkey = gl_key(254,j.to_u32())
+        let found = gl_of(rt,r).objects.lookup(pkey)
+        let fresh = found is .None
+        let p = if found is .Some(x) { x } else { rt.new_object() }
+        let v = rt.new_object_with(p,GL_EXTENSION,1)
         rt.set_hidden(v,0,ctx)
-        let m = gl_module(mut rt)
-        if j == 0 {
-            gl_set(mut rt,v,"UNMASKED_VENDOR_WEBGL",js.Value.int(37445))
-            gl_set(mut rt,v,"UNMASKED_RENDERER_WEBGL",js.Value.int(37446))
-        } else if j == 7 { gl_set(mut rt,v,"HALF_FLOAT_OES",js.Value.int(36193)) }
-        else if j == 3 { gl_set(mut rt,v,"FRAGMENT_SHADER_DERIVATIVE_HINT_OES",js.Value.int(35723)) }
-        else if j == 10 { gl_set(mut rt,v,"UNSIGNED_INT_24_8_WEBGL",js.Value.int(34042)) }
-        else if j == 11 { gl_set(mut rt,v,"MIN_EXT",js.Value.int(32775)); gl_set(mut rt,v,"MAX_EXT",js.Value.int(32776)) }
-        else if j == 1 {
-            rt.install(v,m,[js.Def { name:"loseContext",id:1004 },js.Def { name:"restoreContext",id:1005 }])
-        } else if j == 4 || j == 5 {
-            for i in 0..GL_METHOD_NAMES.len() {
-                let k = GL_METHOD_NAMES[i]
-                if (j == 4 && k.ends_with("VertexArray")) || (j == 5 && (k.ends_with("Instanced") || k == "vertexAttribDivisor")) {
-                    let method = if j == 4 { "${k}OES" } else { "${k}ANGLE" }
-                    let f = rt.new_native(m,i.to_u32(),method,GL_METHOD_VALUES[i])
-                    gl_set(mut rt,v,method,f)
+        if fresh {
+            gl_remember(mut rt,r,pkey,p)
+            rt.define_flags(p,js.sym.AT_TO_STRING_TAG,rt.str(GL_EXT_IFACES[j]),js.CONFIGURABLE)
+            let m = gl_module(mut rt)
+            if j == 0 {
+                gl_const(mut rt,p,"UNMASKED_VENDOR_WEBGL",js.Value.int(37445))
+                gl_const(mut rt,p,"UNMASKED_RENDERER_WEBGL",js.Value.int(37446))
+            } else if j == 7 { gl_const(mut rt,p,"HALF_FLOAT_OES",js.Value.int(36193)) }
+            else if j == 3 { gl_const(mut rt,p,"FRAGMENT_SHADER_DERIVATIVE_HINT_OES",js.Value.int(35723)) }
+            else if j == 10 { gl_const(mut rt,p,"UNSIGNED_INT_24_8_WEBGL",js.Value.int(34042)) }
+            else if j == 11 { gl_const(mut rt,p,"MIN_EXT",js.Value.int(32775)); gl_const(mut rt,p,"MAX_EXT",js.Value.int(32776)) }
+            else if j == 1 {
+                rt.install(p,m,[js.Def { name:"loseContext",id:1004 },js.Def { name:"restoreContext",id:1005 }])
+            } else if j == 4 || j == 5 {
+                for i in 0..GL_METHOD_NAMES.len() {
+                    let k = GL_METHOD_NAMES[i]
+                    if (j == 4 && k.ends_with("VertexArray")) || (j == 5 && (k.ends_with("Instanced") || k == "vertexAttribDivisor")) {
+                        let method = if j == 4 { "${k}OES" } else { "${k}ANGLE" }
+                        let f = rt.new_native(m,i.to_u32(),method,GL_METHOD_VALUES[i])
+                        gl_set(mut rt,p,method,f)
+                    }
                 }
+                if j == 4 { gl_const(mut rt,p,"VERTEX_ARRAY_BINDING_OES",js.Value.int(34229)) }
+                else { gl_const(mut rt,p,"VERTEX_ATTRIB_ARRAY_DIVISOR_ANGLE",js.Value.int(35070)) }
             }
-            if j == 4 { gl_set(mut rt,v,"VERTEX_ARRAY_BINDING_OES",js.Value.int(34229)) }
-            else { gl_set(mut rt,v,"VERTEX_ATTRIB_ARRAY_DIVISOR_ANGLE",js.Value.int(35070)) }
         }
         gl_remember(mut rt,r,key,v)
         return v

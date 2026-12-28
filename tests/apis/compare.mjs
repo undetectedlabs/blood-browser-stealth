@@ -6,12 +6,19 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { open } from '../../tools/chrome_cdp.mjs';
+import { checkAnswers, readCases } from './corpus.mjs';
 
 const args = process.argv.slice(2), record = args.includes('--record'), all = args.includes('--all');
 const rest = args.filter(a => !a.startsWith('--')), bin = record ? '' : rest.shift();
-const dir = new URL('./cases/', import.meta.url).pathname;
-const areas = rest.length ? rest : fs.readdirSync(dir).filter(f => !f.endsWith('.chrome.txt')).map(f => f.replace('.txt', ''));
+let cases;
+try {
+  cases = readCases(fileURLToPath(new URL('./cases/', import.meta.url)), rest, record);
+} catch (e) {
+  console.error(e.message);
+  process.exit(1);
+}
 const server = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'text/html' }); r.end('<!doctype html><title>t</title><body><p id=p>x</p></body>'); });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const url = `http://localhost:${server.address().port}/`;
@@ -34,16 +41,28 @@ const ours = (code) => new Promise((ok, no) => execFile(bin, ['eval', '--script'
   (e, out, err) => e ? no(new Error(`${e.message.slice(0, 200)}\n${err}`)) : ok(out)));
 
 let bad = 0, total = 0;
-await Promise.all(areas.map(async (area) => {
-  const lines = fs.readFileSync(`${dir}${area}.txt`, 'utf8').split('\n').filter(l => l && !l.startsWith('//'));
-  const kept = `${dir}${area}.chrome.txt`;
-  if (record) { fs.writeFileSync(kept, JSON.parse(await chrome(runner(lines))).join('\n') + '\n'); return; }
-  const want = fs.readFileSync(kept, 'utf8').trimEnd().split('\n');
-  let got; try { got = JSON.parse(await ours(runner(lines))); if (typeof got === 'string') got = JSON.parse(got); } catch (e) { console.log(`${area}: ${e.message}`); bad += lines.length; total += lines.length; return; }
+const recordings = new Map();
+await Promise.all(cases.map(async ({ area, lines, kept, want }) => {
+  let got;
+  try {
+    const code = runner(lines);
+    got = JSON.parse(await (record ? chrome(code) : ours(code)));
+    if (typeof got === 'string') got = JSON.parse(got);
+    checkAnswers(lines.length, got);
+  } catch (e) {
+    console.error(`${area}: ${e.message}`);
+    bad += lines.length;
+    total += lines.length;
+    return;
+  }
+  if (record) { recordings.set(kept, got); return; }
   let text = '', n = 0;
   lines.forEach((l, i) => { if (want[i] !== got[i]) { n++; text += `  ${l}\n    chrome: ${want[i]}\n    ours:   ${got[i]}\n`; } else if (all) text += `  ${l}\n    both:   ${got[i]}\n`; });
   bad += n; total += lines.length;
   console.log(`${area}: ${lines.length - n}/${lines.length}\n${text}`.trimEnd());
 }));
+if (!bad) {
+  for (const [file, answers] of recordings) fs.writeFileSync(file, answers.join('\n') + '\n');
+}
 if (!record) console.log(`${total - bad} of ${total} as Chrome`);
 process.exit(bad ? 1 : 0);

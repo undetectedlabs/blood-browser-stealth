@@ -889,6 +889,20 @@ interface DeviceMotionEvent : Event {
   readonly attribute double interval;
 };
 
+[Exposed=Window, SecureContext]
+interface DeviceMotionEventAcceleration {
+  readonly attribute double? x;
+  readonly attribute double? y;
+  readonly attribute double? z;
+};
+
+[Exposed=Window, SecureContext]
+interface DeviceMotionEventRotationRate {
+  readonly attribute double? alpha;
+  readonly attribute double? beta;
+  readonly attribute double? gamma;
+};
+
 dictionary DeviceMotionEventInit : EventInit {
   DeviceAccelerationInit acceleration;
   DeviceAccelerationInit accelerationIncludingGravity;

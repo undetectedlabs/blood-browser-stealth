@@ -163,3 +163,11 @@ test "what this machine cannot do still answers as Chrome does" {
     assert nav_gives(mut rt, "var O=new PressureObserver(()=>{}); put([PressureObserver.knownSources, Object.isFrozen(PressureObserver.knownSources), O.takeRecords().length]); O.observe('cpu').then(put); O.observe('gpu').catch(bad)", "cpu,true,0|undefined|TypeError: Failed to execute 'observe' on 'PressureObserver': The provided value 'gpu' is not a valid enum value of type PressureSource.")?
     assert nav_gives(mut rt, "put(documentPictureInPicture.window); documentPictureInPicture.requestWindow().catch(bad); put(new PaymentMethodChangeEvent('x',{methodName:'m'}).methodName)", "null|m|NotAllowedError: Failed to execute 'requestWindow' on 'DocumentPictureInPicture': Document PiP requires user activation")?
 }
+
+test "device events: a window's first listener gets one event with null values, as without sensors" {
+    let rt = nav_lab()?
+    defer rt.close()
+    assert nav_gives(mut rt, "addEventListener('devicemotion',e=>put([e.constructor.name,Object.prototype.toString.call(e.acceleration),e.acceleration.x,e.accelerationIncludingGravity.z,e.rotationRate.alpha,e.interval].join())); ondeviceorientation=e=>put([e.alpha,e.beta,e.gamma,e.absolute].join())", "DeviceMotionEvent,[object DeviceMotionEventAcceleration],,,,16|,,,false")?
+    assert nav_gives(mut rt, "addEventListener('devicemotion',()=>put('again'))", "")?
+    assert nav_gives(mut rt, "var m=new DeviceMotionEvent('x',{acceleration:{x:1}}); put([m.acceleration.x,m.acceleration.y,m.rotationRate===null,typeof DeviceMotionEventRotationRate].join())", "1,,true,function")?
+}

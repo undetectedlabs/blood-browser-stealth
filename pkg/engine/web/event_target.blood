@@ -118,10 +118,13 @@ pub fn EventTarget_add_event_listener(mut rt: js.Runtime, this: Ref, name: str, 
     if callback.is_nullish() { return }
     sync_handler(mut rt, this, name)
     let i = listener_list(mut rt.host.events, this)
+    let first = true
     for x in rt.host.events.lists[i] {
         if !x.removed && !x.handler && x.callback == callback && x.capture == l.capture && x.name == name { return }
+        if !x.removed && x.name == name { first = false }
     }
     listen(mut rt.host.events, i, move l)
+    if first { device_listener(mut rt, this, name) }
 }
 
 pub fn EventTarget_remove_event_listener(mut rt: js.Runtime, this: Ref, name: str, callback: js.Value, options: js.Value) fails { js.Throw } {
@@ -158,5 +161,9 @@ priv fn set_handler(mut rt: js.Runtime, target: Ref, event: str, v: js.Value) {
             return
         }
     }
-    if v.is_object() { listen(mut rt.host.events, i, EventListenerRecord { name: base.own(event), callback: v, handler: true, world }) }
+    if !v.is_object() { return }
+    let first = true
+    for x in rt.host.events.lists[i] { if !x.removed && x.name == event { first = false } }
+    listen(mut rt.host.events, i, EventListenerRecord { name: base.own(event), callback: v, handler: true, world })
+    if first { device_listener(mut rt, target, event) }
 }

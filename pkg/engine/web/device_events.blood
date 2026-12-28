@@ -1,0 +1,55 @@
+/// Motion and orientation. There are no sensors: Chrome on such a machine starts them for a window's first listener
+/// and sends one event in which every value is null.
+namespace web
+
+pub struct DeviceMotionEventAcceleration {
+    pub x: Option<f64> = .None
+    pub y: Option<f64> = .None
+    pub z: Option<f64> = .None
+}
+pub struct DeviceMotionEventRotationRate {
+    pub alpha: Option<f64> = .None
+    pub beta: Option<f64> = .None
+    pub gamma: Option<f64> = .None
+}
+pub fn DeviceMotionEventAcceleration_x(rt: js.Runtime, this: Handle) -> Option<f64> { rt.host.slots.device_motion_event_acceleration.at[this.ix].x }
+pub fn DeviceMotionEventAcceleration_y(rt: js.Runtime, this: Handle) -> Option<f64> { rt.host.slots.device_motion_event_acceleration.at[this.ix].y }
+pub fn DeviceMotionEventAcceleration_z(rt: js.Runtime, this: Handle) -> Option<f64> { rt.host.slots.device_motion_event_acceleration.at[this.ix].z }
+pub fn DeviceMotionEventRotationRate_alpha(rt: js.Runtime, this: Handle) -> Option<f64> { rt.host.slots.device_motion_event_rotation_rate.at[this.ix].alpha }
+pub fn DeviceMotionEventRotationRate_beta(rt: js.Runtime, this: Handle) -> Option<f64> { rt.host.slots.device_motion_event_rotation_rate.at[this.ix].beta }
+pub fn DeviceMotionEventRotationRate_gamma(rt: js.Runtime, this: Handle) -> Option<f64> { rt.host.slots.device_motion_event_rotation_rate.at[this.ix].gamma }
+
+/// An event holds these interfaces, not the dictionaries it was made from.
+pub fn device_motion_parts(mut rt: js.Runtime, o: js.Value, init: DeviceMotionEventInit) {
+    if init.acceleration is .Some(a) {
+        let h = add_device_motion_event_acceleration(mut rt, DeviceMotionEventAcceleration { x: a.x, y: a.y, z: a.z })
+        let v = wrap_device_motion_event_acceleration(mut rt, h)
+        win_put(mut rt, o, "acceleration", v)
+    }
+    if init.acceleration_including_gravity is .Some(a) {
+        let h = add_device_motion_event_acceleration(mut rt, DeviceMotionEventAcceleration { x: a.x, y: a.y, z: a.z })
+        let v = wrap_device_motion_event_acceleration(mut rt, h)
+        win_put(mut rt, o, "accelerationIncludingGravity", v)
+    }
+    if init.rotation_rate is .Some(r) {
+        let h = add_device_motion_event_rotation_rate(mut rt, DeviceMotionEventRotationRate { alpha: r.alpha, beta: r.beta, gamma: r.gamma })
+        let v = wrap_device_motion_event_rotation_rate(mut rt, h)
+        win_put(mut rt, o, "rotationRate", v)
+    }
+}
+
+/// For a listener that `target` didn't have under this name before.
+pub fn device_listener(mut rt: js.Runtime, target: Ref, name: str) {
+    if target.cls != CLS_WINDOW { return }
+    let motion = name == "devicemotion"
+    if !motion && name != "deviceorientation" && name != "deviceorientationabsolute" { return }
+    if !WindowOrWorkerGlobalScope_is_secure_context(rt.host.doc) { return }
+    let h = if motion {
+        DeviceMotionEvent_new(mut rt, name, DeviceMotionEventInit {
+            acceleration: .Some(DeviceAccelerationInit {}), acceleration_including_gravity: .Some(DeviceAccelerationInit {}),
+            rotation_rate: .Some(DeviceRotationInit {}), interval: 16.0 })
+    } else { DeviceOrientationEvent_new(mut rt, name, DeviceOrientationEventInit {}) }
+    let t = wrap(mut rt, target)
+    let e = wrap_event(mut rt, h)
+    win_job(mut rt, 27, [t, e], 0)
+}

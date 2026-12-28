@@ -297,6 +297,7 @@ pub fn DeviceMotionEvent_new(mut rt: js.Runtime, name: str, init: DeviceMotionEv
     let h = new_event(mut rt, CLS_DEVICE_MOTION_EVENT, name, init.base)
     let o = event_data(mut rt, h)
     init.fill(mut rt, o)
+    device_motion_parts(mut rt, o, init)
     h
 }
 pub fn DeviceMotionEvent_acceleration(mut rt: js.Runtime, this: Handle) -> js.Value { field_or(mut rt, this, "acceleration", js.NULL) }

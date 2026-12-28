@@ -1,6 +1,8 @@
 namespace web
 
 pub fn Document_create_event(mut rt: js.Runtime, interface: str) -> Handle fails { js.Throw } {
+    // Chrome makes one only where there is touch: on a desktop, a page can tell this way.
+    if lower(interface) == "touchevent" && !rt.host.tools.touch { fail dom_error(mut rt, "NotSupportedError", "The provided event type ('$interface') is invalid.") }
     let cls = match lower(interface) {
         "event" | "events" | "htmlevents" | "svgevents" => CLS_EVENT
         "customevent" => CLS_CUSTOM_EVENT

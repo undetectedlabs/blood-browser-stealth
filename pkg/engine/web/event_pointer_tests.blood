@@ -37,3 +37,8 @@ test "touch attribute presence follows device capability, not TouchEvent availab
         btn.dispatchEvent(new TouchEvent('touchstart')); fired
         ""","1")?
 }
+
+test "createEvent makes a TouchEvent only where there is touch, as Chrome does" {
+    verify_events("var r; try { doc.createEvent('TouchEvent'); r='made' } catch (e) { r=e.name } r", "NotSupportedError")?
+    verify_events("doc.createEvent('TouchEvent') instanceof TouchEvent", "true", true)?
+}

@@ -288,10 +288,14 @@ test "prepare sizes the largest visible use once, not the offscreen one" {
     let bad = add_box(mut pg,1,"img",rect(120.0,0.0,100.0,100.0),base.TRANSPARENT)
     pg.t.boxes[bad].kind = .Replaced
     pg.im.by_node.insert(pg.t.boxes[bad].node.ix,j)
+    assert cache.decoded_pixel_bytes() == 0
     cache.prepare(pg.t,pg.d,pg.s,pg.im,o)
     assert cache.decoded.get_view(i) is .Some(img) && img.w == 32
+    let allocated = cache.decoded_pixel_bytes()
+    assert allocated >= 32 * 32 * 4
     let bm = render_with(mut cache,pg.t,pg.d,pg.s,mut pg.db,pg.im,o)
     assert cache.decoded.len() == 1
+    assert cache.decoded_pixel_bytes() == allocated
     assert pixel(bm,17,17) == rgb(23,51,114)
 }
 

@@ -21,7 +21,11 @@ test "frame syntax loans preserve lazy functions, nested peer calls and independ
         let .Some(h) = p.open_heap(i) else { assert false; return }
         p.close_heap(h)
     }
-    assert p.host.html_api.bridge.syntax.pool.len() == 2
+    let parked: view Vec<ParkedSyntax> = p.host.html_api.bridge.parked_syntax()
+    assert parked.len() == 2
+    for i in 0..parked.len() {
+        assert !parked[i].nodes.is_empty() && !parked[i].refs.is_empty()
+    }
     let used:u64 = 0
     for heap in p.host.html_api.bridge.syntax.heaps { used += heap.slots.len() }
     assert used == 3
@@ -78,5 +82,5 @@ test "recycled heap slots drop stale syntax loans without retiring a sibling's p
         }
     }
     assert p.host.html_api.bridge.syntax.free.len() == 1
-    assert p.host.html_api.bridge.syntax.pool[0].nodes.is_empty()
+    assert p.host.html_api.bridge.parked_syntax()[0].nodes.is_empty()
 }

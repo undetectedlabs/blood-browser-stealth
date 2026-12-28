@@ -6,12 +6,12 @@ namespace web
 /// the executing heap. Do not share source, URLs, JS values, bytecode,
 /// name caches or globals. Each heap still pays its full script budget.
 @derive(Eq)
-priv struct Syntax {
-    nodes: Vec<js.ast.Node> = []
-    lists: Vec<u32> = []
-    refs: Vec<js.ast.Ref> = []
-    scopes: Vec<js.ast.Scope> = []
-    bindings: Vec<js.ast.Binding> = []
+pub struct ParkedSyntax {
+    pub nodes: Vec<js.ast.Node> = []
+    pub lists: Vec<u32> = []
+    pub refs: Vec<js.ast.Ref> = []
+    pub scopes: Vec<js.ast.Scope> = []
+    pub bindings: Vec<js.ast.Binding> = []
 }
 
 priv struct SyntaxLoans {
@@ -22,13 +22,16 @@ priv struct SyntaxLoans {
 
 priv struct FrameSyntax {
     heaps: Vec<SyntaxLoans> = []
-    pool: Vec<Syntax> = []
+    pool: Vec<ParkedSyntax> = []
     free: Vec<u32> = []
 }
 
+/// Empty slots are on loan to a heap or available for reuse.
+pub fn FrameBridge.parked_syntax(b: FrameBridge) -> view Vec<ParkedSyntax> { b.syntax.pool }
+
 /// This operation is its own inverse. The source and function ranges
 /// remain in the unit even while parked, for inspector and stack traces.
-priv fn exchange_syntax(mut a: Syntax, mut t: js.ast.Program) {
+priv fn exchange_syntax(mut a: ParkedSyntax, mut t: js.ast.Program) {
     std.mem.swap(mut a.nodes,mut t.nodes)
     std.mem.swap(mut a.lists,mut t.lists)
     std.mem.swap(mut a.refs,mut t.refs)
@@ -47,7 +50,7 @@ priv fn forget_syntax(mut store:FrameSyntax, ix:u32) {
     }
     for pair in old.slots {
         if !used[pair.1] {
-            store.pool[pair.1] = Syntax {}
+            store.pool[pair.1] = ParkedSyntax {}
             store.free.push(pair.1)
         }
     }
@@ -79,7 +82,7 @@ priv fn park_new_syntax(mut store: FrameSyntax, ix: u32, heap:u32, mut units: Ve
     for i in start..units.len() {
         if store.pool.len() >= 128 && store.free.is_empty() { break }
         if units[i].tree.nodes.len() + units[i].tree.refs.len() < 16384 || units[i].tree.is_module { continue }
-        let part = Syntax {}
+        let part = ParkedSyntax {}
         exchange_syntax(mut part,mut units[i].tree)
         let slot = for j in 0..store.pool.len() {
             if store.pool[j].nodes.len() == part.nodes.len() && store.pool[j] == part { break j.to_u32() }

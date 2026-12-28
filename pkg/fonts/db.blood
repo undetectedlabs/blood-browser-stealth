@@ -280,6 +280,12 @@ priv fn same_coords(a: Vec<f32>, b: Vec<f32>) -> bool {
 /// How many faces are in use. Ids count up from 0.
 pub fn FontDb.face_count(db: FontDb) -> u64 { db.faces.len() }
 
+pub fn FontDb.file_buffer_bytes(db: FontDb) -> u64 {
+    let total: u64 = 0
+    for file in db.files { total += file.data.cap() }
+    total
+}
+
 /// What is known about the font behind a face.
 pub fn FontDb.info(db: FontDb, f: FaceId) -> view FaceInfo {
     db.entries[db.faces[f.ix.to_u64()].entry.to_u64()].info

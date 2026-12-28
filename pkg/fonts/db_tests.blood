@@ -55,7 +55,11 @@ test "an indexed file is asked for once a face needs it" {
     assert db.missing() == ["/a.ttf"]
     assert !db.has_pending_fonts()
     assert db.missing().is_empty()
-    db.add_file("/a.ttf", fix(FIX_SIMPLE))
+    assert db.file_buffer_bytes() == 0
+    let data = fix(FIX_SIMPLE)
+    let allocated = data.cap()
+    db.add_file("/a.ttf", move data)
+    assert db.file_buffer_bytes() == allocated
     assert db.shape("A", f, ShapeOptions { size: 10.0 }).width == 6.0
 }
 

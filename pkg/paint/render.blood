@@ -16,6 +16,12 @@ pub struct Cache {
 
 pub fn Cache.new() -> Cache { Cache { glyphs: new_glyphs(), decoded: Map.new() } }
 
+pub fn Cache.decoded_pixel_bytes(cache: Cache) -> u64 {
+    let total: u64 = 0
+    for bitmap in cache.decoded.values_view() { total += bitmap.px.cap() }
+    total
+}
+
 @derive(Copy)
 priv struct State { m: base.Affine, cull: base.Rect }
 

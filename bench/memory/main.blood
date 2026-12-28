@@ -78,7 +78,9 @@ priv fn arenas(p: web.Page, mut s: Sample) {
         }
     }
     // Inline scripts may instead share the page's between-task loans.
-    for t in p.host.html_api.bridge.syntax.pool {
+    let parked: view Vec<web.ParkedSyntax> = p.host.html_api.bridge.parked_syntax()
+    for i in 0..parked.len() {
+        let t = parked[i]
         if t.nodes.is_empty() { continue }
         s.frame_trees += 1
         let live = used(t.nodes) + used(t.lists) + used(t.refs) + used(t.scopes) + used(t.bindings)
@@ -106,8 +108,8 @@ priv fn arenas(p: web.Page, mut s: Sample) {
     }
     for slot in p.host.view.sheets { s.src_css += slot.sheet.source.len() }
     s.preloads = p.host.view.spec.buffered
-    for f in p.host.db.files { s.fonts += bytes(f.data) }
-    for b in p.host.paint_cache.decoded.values_view() { s.decoded += bytes(b.px) }
+    s.fonts = p.host.db.file_buffer_bytes()
+    s.decoded = p.host.paint_cache.decoded_pixel_bytes()
     for picture in p.host.pictures.items {
         match picture {
             .Encoded(e) => s.encoded += bytes(e.bytes)

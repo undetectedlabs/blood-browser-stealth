@@ -45,14 +45,18 @@ priv fn gl_set(mut rt: js.Runtime, o: js.Value, name: str, v: js.Value) {
 }
 priv fn gl_report(mut rt: js.Runtime, settings: webgl.Attributes) -> js.Value {
     let v = rt.new_object()
+    // Chrome lists the dictionary's members in the order of their names.
     gl_set(mut rt,v,"alpha",js.Value.bool(settings.alpha))
+    gl_set(mut rt,v,"antialias",js.FALSE)
     gl_set(mut rt,v,"depth",js.Value.bool(settings.depth))
-    gl_set(mut rt,v,"stencil",js.Value.bool(settings.stencil))
-    gl_set(mut rt,v,"premultipliedAlpha",js.Value.bool(settings.premultiplied))
-    gl_set(mut rt,v,"preserveDrawingBuffer",js.Value.bool(settings.preserve))
-    for k in ["antialias","desynchronized","failIfMajorPerformanceCaveat","xrCompatible"] { gl_set(mut rt,v,k,js.FALSE) }
+    gl_set(mut rt,v,"desynchronized",js.FALSE)
+    gl_set(mut rt,v,"failIfMajorPerformanceCaveat",js.FALSE)
     let pref = rt.str("default")
     gl_set(mut rt,v,"powerPreference",pref)
+    gl_set(mut rt,v,"premultipliedAlpha",js.Value.bool(settings.premultiplied))
+    gl_set(mut rt,v,"preserveDrawingBuffer",js.Value.bool(settings.preserve))
+    gl_set(mut rt,v,"stencil",js.Value.bool(settings.stencil))
+    gl_set(mut rt,v,"xrCompatible",js.FALSE)
     v
 }
 

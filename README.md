@@ -5,6 +5,12 @@
   Built for scraping and automation. Written from scratch in <a href="https://blood-lang.org">Blood</a>. No Chromium inside.
 </p>
 
+> **Blood Browser Stealth** is a fork of Blood Browser maintained by [Undetected Labs](https://undetectedlabs.com).
+> It keeps the upstream engine and history, and aligns the browser's observable identity with desktop Chrome 159.
+> Release downloads, npm packages and Docker images linked below belong to upstream Blood Browser and do not include this fork's changes. [What's different](#blood-browser-stealth)
+
+<a href="#blood-browser-stealth"><img width="100%" alt="In the same benchmark, stock Blood Browser scores 34.2 and is caught by 6 of 6 bot tests; Blood Browser Stealth scores 69.0 and is caught by 0 of 7" src=".github/assets/blood-stealth-hero.png" /></a>
+
 <p align="center">
   <a href="LICENSE"><img alt="MIT License" src="https://shieldcn.dev/badge/license-MIT.svg?size=xs&amp;variant=secondary"></a>
   <a href="#quickstart"><img alt="Linux and macOS" src="https://shieldcn.dev/badge/platform-Linux_%26_macOS.svg?size=xs&amp;variant=secondary"></a>
@@ -20,6 +26,7 @@
 <p align="center">
   <a href="#quickstart">Quickstart</a> ·
   <a href="#what-its-for">What it's for</a> ·
+  <a href="#blood-browser-stealth">Blood Browser Stealth</a> ·
   <a href="#benchmarks">Benchmarks</a> ·
   <a href="#commands">Commands</a> ·
   <a href="#use-it-with-your-tools">Playwright &amp; friends</a> ·
@@ -72,6 +79,23 @@ Btw, since you're here already, mind dropping a star? [![Star on GitHub](https:/
 - **Crawling at scale.** A 933-page crawl in 29 MB of memory. Headless Chromium took a whole gigabyte.
 - **Screenshots and PDFs.** From launch to picture in 20 milliseconds on a small page.
 - **AI agents.** An MCP server is built in, so Claude Code, Codex and Cursor can browse with it.
+
+## Blood Browser Stealth
+
+[Blood Browser Stealth](https://undetectedlabs.com) is an independent fork of Blood Browser maintained by Undetected Labs. It keeps the upstream engine, CLI and automation interfaces. What changes is what sites see: the browser tries to look the same as a current desktop Chrome release.
+
+We patched the engine directly, so pages get no injected JavaScript. Right now the fork ships a single profile, **Chrome 159 on Linux x86_64**.
+
+| Area | What the fork changes |
+| --- | --- |
+| **TLS** | Chrome 159 ClientHello with matching cipher suites, extensions, signature algorithms and GREASE; real hybrid **X25519MLKEM768** key exchange, ALPS, compressed certificates, CBC suites and resumption. JA4 and peetprint match Chrome 159. |
+| **HTTP** | Chrome's header order and values, HTTP/2 settings, priorities and HPACK behaviour, streaming compressed responses. |
+| **Navigator and requests** | Matching user agent, client hints, `navigator.userAgentData`, platform, WebGL strings, timezone and language handling. |
+| **Web platform** | Web Audio graphs with offline rendering, WebRTC session descriptions without network candidates, storage partitioning, popup blocking, device and hardware APIs, resource and navigation timing, HTML insertion methods. |
+| **JavaScript** | V8-style error messages and stacks, relaxed SIMD, import maps with URL-like keys, bounded heap growth and memory release between pages. |
+| **Tests** | Identity and regression checks for the surfaces above, alongside the upstream suite. |
+
+Build from source in this repository to get these changes. This is **not** an anti-detect browser: it has one Chrome 159 profile and does not rotate or spoof fingerprints. It just looks like a regular Chrome, so more sites work with it. Blood Browser is a compact custom engine, not Chromium: many Chrome interfaces and media features are still missing, WebRTC does not connect, some features are best-effort fallbacks, and some sites can still tell it apart from Chrome. [What works and what doesn't](docs/SUPPORT.md) has the details.
 
 ## Benchmarks
 
@@ -211,7 +235,7 @@ Connect to `ws://127.0.0.1:9222/?token=secret`. Pick your own token, and never o
 It's early, and it's moving fast. Not there yet:
 
 - **Audio and video** don't play.
-- **Sites that block bots** will block this one too. It gives its own name and doesn't hide.
+- **Sites that block bots** may still block this one. The fork gets through on many of them. It is still not an anti-detect browser, see [Blood Browser Stealth](#blood-browser-stealth).
 - **Very heavy web apps** can be slow.
 - **Windows x64** has an experimental [native CLI build](#windows-x64). For the full CLI use WSL or Docker. Intel Macs can use Docker.
 - **It hasn't had a security audit.** Don't open pages you don't trust on a machine with secrets.

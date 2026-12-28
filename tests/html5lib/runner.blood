@@ -226,7 +226,7 @@ priv fn serialize_tokens(cases: Vec<Vec<str>>) -> str {
                 j += 3
             }
             let closing = kind == "EndTag"
-            tag_markup(mut out, d, d.at(n), closing, false)
+            tag_markup(mut out, d, n, closing, false)
             if !closing { out.push(">") }
             if closing { parent = d.root } else if kind == "StartTag" { parent = n }
         } else {

@@ -27,7 +27,10 @@ def build(tmp, tool="runner"):
     bench = tool != "runner"
     # No test callbacks/branches in production. Instrument the tokenizer/tree boundary
     # only in this throwaway workspace. Bench builds use the untouched package.
-    (tmp / "workspace.blood").write_text('Workspace { members: ["pkg/*"], toolchain: "0.0.21" }\n')
+    pin = re.search(r'\btoolchain:\s*"[^"]+"', (ROOT / "workspace.blood").read_text())
+    if not pin:
+        raise ValueError("Missing toolchain in workspace.blood")
+    (tmp / "workspace.blood").write_text(f'Workspace {{ members: ["pkg/*"], {pin[0]} }}\n')
     for pkg in ("base", "dom", "html"):
         shutil.copytree(ROOT / "pkg" / pkg, tmp / "pkg" / pkg)
     pkg = tmp / "pkg/html"

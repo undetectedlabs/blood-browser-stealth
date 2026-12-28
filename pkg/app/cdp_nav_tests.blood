@@ -49,3 +49,24 @@ test "same-document fragment navigation does not consume a form POST" {
     let blocked = navigate(mut c, mut p, 0, "http://127.0.0.1:8080/p#result", "", 0, 0)?
     assert blocked == .Some("{\"frameId\":\"target\",\"errorText\":\"net::ERR_ABORTED\"}") && c.nav.is_none()
 }
+
+test "what comes while the old document leaves still waits for the new one" {
+    let c = Cdp {
+        id: "target", config: CdpPageConfig {}, objects: Map.new(), functions: Map.new()
+        net: NetLog { reqs: Map.new() }, streams: Map.new(), cover: Coverage { used: Set.new() }
+        trace: Trace { events: std.bytes.Bytes.new(), before: Map.new() }, tx: std.bytes.Bytes.new(), rng: 0
+    }
+    c.frames.push(FrameRec { doc: 0, id: "target", loader: "first", url: "http://127.0.0.1:8080/p" })
+    let p = web.Page.open(net.Handle.offline()?, web.PageOptions { scripts: true, visuals: false })
+    defer p.close()
+    let _ = p.set_content("<p>challenge", "http://127.0.0.1:8080/p")
+    // A handler of the leaving page that waits on the network meets other answers first and
+    // queues them, as reading document.cookie does. A blob that isn't there answers at once.
+    let _ = p.evaluate("addEventListener('pagehide', () => { fetch('blob:http://127.0.0.1:8080/gone').catch(() => {}) }); true")?
+    let started = navigate(mut c, mut p, 0, "http://127.0.0.1:8080/q", "http://127.0.0.1:8080/p", 0, 0)?
+    assert started.is_none()
+    let head = net.Head { url: "http://127.0.0.1:8080/q", status: 403, status_text: "Forbidden", protocol: "http/1.1", redirected: false,
+        headers: [net.Header { name: "content-type", value: "text/html" }] }
+    nav_head(mut c, mut p, head)
+    assert p.host.backlog.any({ e => e is .Failed { message, .. } && message == "Invalid blob URL" })
+}

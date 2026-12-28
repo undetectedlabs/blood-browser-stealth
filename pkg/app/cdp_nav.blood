@@ -235,6 +235,9 @@ priv fn nav_head(mut c: Cdp, mut p: web.Page, head: net.Head) {
     p.host.timing_control_navigation(nav.req, net.Request { url: nav.url.clone(), dest: .Document, mode: .Navigate }, nav.start_ns)
     p.host.loads.insert(nav.req, web.Pending { doc: p.top, what: .Document })
     p.host.active += 1
+    // The old document's unload handlers can wait on the network, such as for document.cookie, and queue what
+    // comes meanwhile, this response's body too. That came later than what was waiting before.
+    backlog.append_move(std.mem.take(mut p.host.backlog))
     let waiting = backlog.any({ e => match e { .Head { id, .. } => id.raw == nav.req, _ => false } })
     p.host.backlog = move backlog
     let done = head.clone()

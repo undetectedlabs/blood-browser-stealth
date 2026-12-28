@@ -171,3 +171,10 @@ test "device events: a window's first listener gets one event with null values, 
     assert nav_gives(mut rt, "addEventListener('devicemotion',()=>put('again'))", "")?
     assert nav_gives(mut rt, "var m=new DeviceMotionEvent('x',{acceleration:{x:1}}); put([m.acceleration.x,m.acceleration.y,m.rotationRate===null,typeof DeviceMotionEventRotationRate].join())", "1,,true,function")?
 }
+
+test "permissions: a status names what Chrome checks, and fullscreen without a gesture is denied" {
+    let rt = nav_lab()?
+    defer rt.close()
+    assert nav_gives(mut rt, "Promise.all(['camera','microphone','gyroscope','persistent-storage','clipboard-write','geolocation'].map(n=>navigator.permissions.query({name:n}))).then(l=>put(l.map(s=>s.name).join()))", "video_capture,audio_capture,sensors,durable_storage,clipboard_write,geolocation")?
+    assert nav_gives(mut rt, "navigator.permissions.query({name:'push',userVisibleOnly:true}).then(s=>put(s.name)); navigator.permissions.query({name:'fullscreen',allowWithoutGesture:true}).then(s=>put(s.name+' '+s.state))", "notifications|fullscreen denied")?
+}

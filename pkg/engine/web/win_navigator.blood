@@ -177,7 +177,28 @@ pub fn Permissions_query(mut rt: js.Runtime, desc: js.Value) -> js.Value fails {
     let h = add_permission_status(mut rt, PermissionStatus { name: move name, told })
     wrap_permission_status(mut rt, h)
 }
-pub fn PermissionStatus_name(rt: js.Runtime, this: Handle) -> str { rt.host.slots.permission_status.at[this.ix].name.clone() }
+pub fn PermissionStatus_name(rt: js.Runtime, this: Handle) -> str { chrome_permission_name(move rt.host.slots.permission_status.at[this.ix].name.clone()) }
+/// Chrome's status names the permission it checks, not the one asked about: several queries share one.
+priv fn chrome_permission_name(move name: str) -> str {
+    match name {
+        "push" => "notifications"
+        "camera" => "video_capture"
+        "microphone" => "audio_capture"
+        "background-fetch" => "background_fetch"
+        "background-sync" => "background_sync"
+        "persistent-storage" => "durable_storage"
+        "accelerometer" | "gyroscope" | "magnetometer" => "sensors"
+        "screen-wake-lock" => "screen_wake_lock"
+        "display-capture" => "display_capture"
+        "clipboard-read" => "clipboard_read"
+        "clipboard-write" => "clipboard_write"
+        "payment-handler" => "payment_handler"
+        "idle-detection" => "idle_detection"
+        "periodic-background-sync" => "periodic_background_sync"
+        "local-fonts" => "local_fonts"
+        _ => name
+    }
+}
 priv fn page_permission(h: Host, name: str) -> PermissionState {
     if !h.tools.grants.is_empty() {
         let origin = frame_origin(h,h.at)
@@ -202,7 +223,7 @@ priv fn page_permission(h: Host, name: str) -> PermissionState {
     match name {
         "clipboard-write" | "background-fetch" | "background-sync" | "accelerometer" | "gyroscope" | "magnetometer" | "screen-wake-lock"
             | "payment-handler" | "storage-access" | "keyboard-lock" | "pointer-lock" => .Granted
-        "periodic-background-sync" => .Denied
+        "periodic-background-sync" | "fullscreen" => .Denied
         _ => .Prompt
     }
 }

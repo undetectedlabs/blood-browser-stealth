@@ -196,7 +196,7 @@ pub fn Runtime.tick(mut rt: Runtime) fails { Throw } {
 /// The page process must stay below this. The heap limit counts what scripts hold, but not the nodes,
 /// streams, canvases, compiled code and styles they make through natives.
 /// Pictures and fonts count too: one real page in 35 passes 400 MB. Target: no page over 1 GB.
-pub const PAGE_LIMIT: u64 = 805_306_368
+pub const PAGE_LIMIT: u64 = 2_147_483_648
 const WEIGH_STEP: u64 = 8_388_608
 
 /// A read may start with more memory live than the page can allocate:

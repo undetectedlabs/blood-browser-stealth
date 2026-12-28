@@ -33,10 +33,10 @@ test "locks: ifAvailable, steal, signals and wrong options" {
     assert nav_gives(mut rt, "L.request('a',{steal:true},()=>put('mine'))", "AbortError: Lock broken by another request with the 'steal' option.|mine")?
     assert nav_gives(mut rt, "L.request('-a',()=>1).catch(bad); L.request('a').catch(bad)", "NotSupportedError: Failed to execute 'request' on 'LockManager': Names cannot start with '-'.|TypeError: Failed to execute 'request' on 'LockManager': 2 arguments required, but only 1 present.")?
 }
-test "devices: none, and each request for one fails as it does without them" {
+test "devices: speakers only, unnamed, and each request for a camera or microphone fails as it does without them" {
     let rt = nav_lab()?
     defer rt.close()
-    assert nav_gives(mut rt, "navigator.mediaDevices.enumerateDevices().then(l=>put(l.length)); navigator.mediaDevices.getUserMedia({audio:true}).catch(bad); navigator.mediaDevices.getUserMedia().catch(bad)", "0|NotFoundError: Requested device not found|TypeError: Failed to execute 'getUserMedia' on 'MediaDevices': At least one of audio and video must be requested")?
+    assert nav_gives(mut rt, "navigator.mediaDevices.enumerateDevices().then(l=>put(l.map(d=>[Object.prototype.toString.call(d),d.kind,d.deviceId,d.label,d.groupId,JSON.stringify(d)].join()))); navigator.mediaDevices.getUserMedia({audio:true}).catch(bad); navigator.mediaDevices.getUserMedia().catch(bad)", "[object MediaDeviceInfo],audiooutput,,,,{\"deviceId\":\"\",\"kind\":\"audiooutput\",\"label\":\"\",\"groupId\":\"\"}|NotFoundError: Requested device not found|TypeError: Failed to execute 'getUserMedia' on 'MediaDevices': At least one of audio and video must be requested")?
     assert nav_gives(mut rt, "navigator.getBattery().then(b=>put([b.level,b.charging,b.dischargingTime]))", "1,true,Infinity")?
     assert nav_gives(mut rt, "navigator.credentials.get({password:true}).then(put); navigator.credentials.get().catch(bad); navigator.share({title:'a'}).catch(e=>put(e.name))", "null|NotSupportedError: No credential type was specified in the request.|NotAllowedError")?
     assert nav_gives(mut rt, "navigator.wakeLock.request().then(s=>{ s.onrelease=()=>put('off'); put(s.type+s.released); return s.release().then(()=>put(s.released)) })", "screenfalse|off|true")?

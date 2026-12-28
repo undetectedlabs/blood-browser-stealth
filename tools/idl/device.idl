@@ -37,6 +37,15 @@ partial interface Navigator {
   undefined webkitGetUserMedia(object constraints, Function successCallback, Function errorCallback);
 };
 [SecureContext, Exposed=Window]
+interface MediaDeviceInfo {
+  readonly attribute DOMString deviceId;
+  readonly attribute DOMString kind;
+  readonly attribute DOMString label;
+  readonly attribute DOMString groupId;
+  object toJSON();
+};
+
+[Exposed=Window, SecureContext]
 interface MediaDevices : EventTarget {
   attribute EventHandler ondevicechange;
   Promise<sequence<object>> enumerateDevices();

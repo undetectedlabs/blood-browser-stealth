@@ -1,10 +1,26 @@
-/// What `navigator` says about devices and permissions. There are no devices, and nobody to ask, so each
-/// answers as Chrome does on a machine without them: scripts meet the case they were written for.
+/// What `navigator` says about devices and permissions. There are no cameras or microphones, and nobody to ask,
+/// so each answers as Chrome does on a machine without them: scripts meet the case they were written for.
 namespace web
 
 // -- Cameras and microphones: getting one always fails, asking wrongly fails differently ----------
 pub fn Navigator_media_devices(mut rt: js.Runtime) -> js.Value { win_object(mut rt, CLS_MEDIA_DEVICES) }
-pub fn MediaDevices_enumerate_devices(mut rt: js.Runtime) -> js.Value { rt.new_array([]) }
+/// The speakers an `AudioContext` plays to. Before a page may use devices, Chrome names none of them.
+pub fn MediaDevices_enumerate_devices(mut rt: js.Runtime) -> js.Value {
+    let h = add_media_device_info(mut rt, MediaDeviceInfo { kind: "audiooutput" })
+    let v = wrap_media_device_info(mut rt, h)
+    rt.new_array([v])
+}
+pub struct MediaDeviceInfo { pub kind: str = "" }
+pub fn MediaDeviceInfo_device_id() -> str { "" }
+pub fn MediaDeviceInfo_kind(rt: js.Runtime, this: Handle) -> str { rt.host.slots.media_device_info.at[this.ix].kind.clone() }
+pub fn MediaDeviceInfo_label() -> str { "" }
+pub fn MediaDeviceInfo_group_id() -> str { "" }
+pub fn MediaDeviceInfo_to_json(mut rt: js.Runtime, this: Handle) -> js.Value {
+    let o = rt.new_object()
+    let kind = MediaDeviceInfo_kind(rt, this)
+    for (k, v) in [("deviceId", ""), ("kind", kind), ("label", ""), ("groupId", "")] { let s = rt.str(v); win_put(mut rt, o, k, s) }
+    o
+}
 pub fn MediaDevices_get_supported_constraints(mut rt: js.Runtime) -> js.Value {
     let o = rt.new_object()
     for name in ["aspectRatio", "autoGainControl", "brightness", "channelCount", "colorTemperature", "contrast", "deviceId",

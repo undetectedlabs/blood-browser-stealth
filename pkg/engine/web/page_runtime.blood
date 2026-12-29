@@ -34,6 +34,9 @@ priv fn initialize_realm(mut rt: js.Runtime) {
 /// page doesn't notice when it is busy; here its work comes off the page's time.
 priv const GUEST_TASK_NS: u64 = 1_500_000_000
 
+/// A task of a page that a client drives may take this many times the soft limit, 20 s by default.
+priv const DRIVEN_TASK_SHARES: u64 = 4
+
 /// Whether the current document is a frame of another origin than the page, one that a client isn't watching.
 priv fn guest(h: Host) -> bool {
     if h.view.parent == NO_SLOT || h.tools.on { return false }
@@ -99,10 +102,13 @@ priv fn execute_task(mut rt: js.Runtime, fresh: bool) -> bool {
     // next network event can be processed. Limit this turn as well.
     let cap = deadline_in(rt.host.o.settle_ms)
     let cutoff = if rt.host.unsettled || rt.host.settle_until == 0 { cap } else { std.num.min(cap, rt.host.settle_until) }
-    let budget = std.num.min(cutoff, rt.host.deadline)
     // A script that was stopped doesn't take the page's later ones with it. What the caller asks for gets time of its
     // own, or nothing could be read from a page that used up its time.
     let read = rt.host.task is .Evaluate(_) | .Awaited | .Predicate(_)
+    // A page that a client drives lives on as in Chrome. A task of its own may work for seconds, as challenges do, and
+    // when one goes on much longer, most likely in a loop, only that task is stopped: the page's scripts go on.
+    let driven = rt.host.tools.on && !read
+    let budget = if driven { deadline_in(rt.host.o.settle_ms * DRIVEN_TASK_SHARES) } else { std.num.min(cutoff, rt.host.deadline) }
     // Otherwise the job's limit holds for it as well.
     if read {
         rt.begin_read()
@@ -170,7 +176,7 @@ priv fn execute_task(mut rt: js.Runtime, fresh: bool) -> bool {
             let step = if micro { "jobs" } else { activity }
             rt.host.clock.add("cutoff $why $step", now().saturating_sub(rt.host.clock.birth) / 1000)
         }
-        stop_scripts(mut rt.host)
+        if driven { rt.host.note("a script took too long and was stopped") } else { stop_scripts(mut rt.host) }
         if evaluation && !ok { rt.host.result = "null" }
         return true
     }

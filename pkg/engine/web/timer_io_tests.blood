@@ -32,3 +32,18 @@ test "timers: past five nested levels a timeout and an interval wait at least 4 
     let interval = p.evaluate("new Promise(r => { const d = []; let last = performance.now(); const h = setInterval(() => { const t = performance.now(); d.push(t - last); last = t; if (d.length == 10) { clearInterval(h); r(d.slice(6).every(x => x >= 3.9)) } }, 0) })")?
     assert interval == "true"
 }
+
+test "timers: a page that a client drives runs a long task to its end and goes on, as in Chrome" {
+    let p = Page.open(net.Handle.offline()?, PageOptions { scripts: true, visuals: false, settle_ms: 100 })
+    defer p.close()
+    p.host.tools.on = true
+    let _ = p.set_content("<p>x", "http://127.0.0.1:8080/t")
+    // The first timer works three times as long as the soft limit of a one-shot render. The second still comes after it.
+    let after = p.evaluate("new Promise(r => { setTimeout(() => { const t = Date.now(); while (Date.now() - t < 300) {} document.title = 'done' }, 0); setTimeout(() => r(document.title + ' then'), 400) })")?
+    assert after == "\"done then\""
+    assert !p.host.unsettled
+    // A task that doesn't end in four times that is stopped by itself, and the page's timers still come.
+    let later = p.evaluate("new Promise(r => { setTimeout(() => { document.title = 'loop'; while (true) {} }, 0); setTimeout(() => r(document.title + ' then'), 600) })")?
+    assert later == "\"loop then\""
+    assert !p.host.unsettled
+}

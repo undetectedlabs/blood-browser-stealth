@@ -384,7 +384,17 @@ priv fn cdp_page(move io: net.Handle, open: std.json.Value, config: CdpPageConfi
     let drawn = std.perf.now_ns()
     let ticket: u64 = 0
     let damaged = false
+    let weighed: u64 = 0
     while !quit && !tabs.is_empty() {
+        // Chrome ends a renderer that outgrows its memory, and the client hears that the target crashed. Nothing else
+        // bounds this process: a page that works on past js.PAGE_LIMIT would take the machine's memory next.
+        if std.perf.now_ns() >= weighed + 100_000_000 {
+            weighed = std.perf.now_ns()
+            if (std.perf.rss_bytes() ?? 0) > js.PAGE_LIMIT {
+                let _ = std.mem.trim_heap()
+                if (std.perf.rss_bytes() ?? 0) > js.PAGE_LIMIT { damaged = true; break }
+            }
+        }
         let look = std.u64.MAX
         let k: u64 = 0
         while k < tabs.len() {
